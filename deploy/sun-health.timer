@@ -1,0 +1,9 @@
+[Unit]
+Description=SUN-HIGHTECH sog'liq tekshiruvi — har daqiqa
+
+[Timer]
+OnCalendar=*:*:00
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

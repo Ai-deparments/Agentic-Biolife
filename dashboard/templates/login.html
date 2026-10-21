@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="login">
+  <h1>KUMUSH NUR</h1>
+  <p class="xira">Dashboard: qo'ng'iroqlar va murojaatlar</p>
+  {% if xabar %}<p class="ogoh">{{ xabar }}</p>{% endif %}
+  {% if not sozlangan %}
+  <p class="ogoh">Dashboard sozlanmagan: <code>.env</code> ga <code>DASHBOARD_USER</code> va
+    <code>DASHBOARD_PAROL_HASH</code> yozing (hash: <code>python dashboard_run.py --parol-hash</code>).</p>
+  {% endif %}
+  <form method="post" action="/login" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ login_csrf }}">
+    <input type="hidden" name="keyin" value="{{ keyin }}">
+    <label>Login <input name="user" required maxlength="128" autocomplete="username"></label>
+    <label>Parol <input name="parol" type="password" required maxlength="1024" autocomplete="current-password"></label>
+    <button type="submit"{% if not sozlangan %} disabled{% endif %}>Kirish</button>
+  </form>
+</section>
+{% endblock %}

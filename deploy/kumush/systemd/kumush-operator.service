@@ -1,0 +1,54 @@
+[Unit]
+Description=KUMUSH NUR AI operator (Asterisk AudioSocket 127.0.0.1:9095 <-> VoiceLab STT/LLM/TTS), faqat kiruvchi
+After=network-online.target asterisk.service
+Wants=network-online.target
+# crash-loop'da ham systemd hech qachon "taslim bo'lmasin" (start-limit-hit) — kumush_health.py alert beradi
+StartLimitIntervalSec=0
+
+[Service]
+User=kumush
+Group=kumush
+UMask=0027
+WorkingDirectory=/opt/kumushnur
+# Port .env dagi BRIDGE_PORT (9095). Host majburan 127.0.0.1: AudioSocket shifrsiz va parolsiz, tashqariga ochilmaydi
+ExecStart=/opt/kumushnur/venv/bin/python sun_operator.py --sip --host 127.0.0.1
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=BRIDGE_HOST=127.0.0.1
+# Transkript va raqamlar Sun/Adamari bilan umumiy journal'ga emas — alohida (journald@kumush.conf: 30 kun, 500 MB).
+# Ko'rish: journalctl --namespace=kumush -u kumush-operator  (systemd >= 245)
+LogNamespace=kumush
+Restart=always
+RestartSec=5
+# faol qo'ng'iroqlar tugashi + tahlil/drenaj (DRAIN_TOTAL_SECS=150) — SIGKILL drenaj o'rtasida bo'lmasin (Sun bilan bir xil)
+TimeoutStopSec=270
+# xotira tugasa OOM-killer botni oxirgi navbatda o'ldirsin (POYDEVOR 11.2); sinxron, tarkib, dashboard birinchi
+OOMScoreAdjust=-800
+# ── Izolyatsiya (umumiy server): faqat o'z papkalariga yozadi; Sun va Adamari fayllari umuman ko'rinmaydi ──
+NoNewPrivileges=yes
+ProtectSystem=strict
+# kod va .env faqat o'qiladi (bot o'z kodini yoki root zaxirasi ishonadigan faylni o'zgartira olmaydi); yozish —
+# faqat ma'lumot, kesh va o'lchov papkalariga (install.sh yaratadi)
+ReadWritePaths=/opt/kumushnur/data /opt/kumushnur/timing_logs /opt/kumushnur/tts_cache_voicelab /opt/kumushnur/tts_cache_live -/var/lib/asterisk/calls_kumush
+ReadOnlyPaths=/opt/kumushnur
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/etc/asterisk -/var/lib/asterisk/calls_sun -/var/lib/asterisk/calls -/var/spool/asterisk -/var/log/asterisk -/var/backups
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

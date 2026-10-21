@@ -1,0 +1,107 @@
+/* KUMUSH NUR dashboard: oddiy, tashqi shrift va CDN yo'q */
+:root {
+  --fon: #f6f7f9; --karta: #fff; --matn: #1d2329; --xira: #66707a; --chiziq: #dde1e6;
+  --asosiy: #1f5fa8; --yashil: #1e7d43; --sariq: #a86b00; --qizil: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --fon: #15181c; --karta: #1e2227; --matn: #e6e8eb; --xira: #9aa3ad; --chiziq: #333a42;
+          --asosiy: #6aa5ec; --yashil: #5cc489; --sariq: #e0a840; --qizil: #f07a72; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fon); color: var(--matn);
+       font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--asosiy); }
+main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 1.5rem; margin: .4em 0 .6em; }
+h2 { font-size: 1.15rem; margin: 1.4em 0 .5em; }
+h3 { font-size: 1rem; margin: .2em 0 .4em; }
+small { font-weight: normal; }
+code { background: var(--karta); border: 1px solid var(--chiziq); padding: 0 .3em; border-radius: 3px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px;
+       background: var(--karta); border-bottom: 1px solid var(--chiziq); }
+.top .brand { font-weight: 700; text-decoration: none; color: var(--matn); }
+.top .brand span { font-weight: 400; color: var(--xira); }
+.top nav { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+.top nav a { text-decoration: none; padding: 4px 8px; border-radius: 4px; }
+.top nav a.faol { background: var(--asosiy); color: #fff; }
+.chiqish button { background: none; border: 1px solid var(--chiziq); color: var(--xira); }
+
+button { font: inherit; padding: 6px 14px; border-radius: 4px; border: 1px solid var(--asosiy);
+         background: var(--asosiy); color: #fff; cursor: pointer; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button.xavfli { background: var(--qizil); border-color: var(--qizil); }
+input, select, textarea { font: inherit; padding: 5px 8px; border: 1px solid var(--chiziq); border-radius: 4px;
+                          background: var(--karta); color: var(--matn); max-width: 100%; }
+label { display: inline-flex; flex-direction: column; gap: 2px; font-size: .85rem; color: var(--xira); }
+
+.filtr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 0 0 12px; }
+.filtr .keng { flex: 1 1 320px; }
+.filtr .keng input { width: 100%; }
+
+.jadval-o { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; background: var(--karta); border: 1px solid var(--chiziq); }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--chiziq); vertical-align: top; }
+th { font-size: .82rem; color: var(--xira); font-weight: 600; }
+table.kv th { width: 200px; }
+td.nw, .nw { white-space: nowrap; }
+td.bosh, p.bosh { color: var(--xira); text-align: center; padding: 16px; }
+.pre { white-space: pre-wrap; word-break: break-word; }
+.xato-qator td { background: color-mix(in srgb, var(--qizil) 8%, transparent); }
+
+.kartalar { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.karta { background: var(--karta); border: 1px solid var(--chiziq); border-radius: 6px; padding: 12px; }
+.karta p { margin: .25em 0; }
+.karta.qizil { border-left: 4px solid var(--qizil); }
+.karta.sariq { border-left: 4px solid var(--sariq); }
+.katta { font-size: 1.8rem; font-weight: 700; }
+.katta small { font-size: .9rem; color: var(--xira); }
+
+.xira { color: var(--xira); }
+.ogoh { background: color-mix(in srgb, var(--sariq) 14%, var(--karta)); border: 1px solid var(--sariq);
+        padding: 8px 12px; border-radius: 4px; }
+.yaxshi { background: color-mix(in srgb, var(--yashil) 14%, var(--karta)); border: 1px solid var(--yashil);
+          padding: 8px 12px; border-radius: 4px; }
+
+.belgi { display: inline-block; font-size: .78rem; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--chiziq); }
+.h-yangi { border-color: var(--asosiy); color: var(--asosiy); }
+.h-jarayonda { border-color: var(--sariq); color: var(--sariq); }
+.h-hal_qilindi { border-color: var(--yashil); color: var(--yashil); }
+.h-yopildi { color: var(--xira); }
+.q-xato { border-color: var(--qizil); color: var(--qizil); }
+.q-jim { color: var(--xira); }
+
+.tablar { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--chiziq); }
+.tablar a { text-decoration: none; padding: 6px 12px; border: 1px solid transparent; border-bottom: none;
+            border-radius: 4px 4px 0 0; }
+.tablar a.faol { background: var(--karta); border-color: var(--chiziq); color: var(--matn); font-weight: 600; }
+.son { background: var(--qizil); color: #fff; border-radius: 9px; font-size: .75rem; padding: 0 6px; }
+
+.sahifalash { display: flex; gap: 16px; justify-content: center; margin: 12px 0; }
+
+.suhbat { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.suhbat li { max-width: 80%; padding: 6px 10px; border-radius: 8px; background: var(--karta); border: 1px solid var(--chiziq); }
+.suhbat li.bot { align-self: flex-end; background: color-mix(in srgb, var(--asosiy) 10%, var(--karta)); }
+.suhbat .kim { font-size: .78rem; color: var(--xira); display: block; }
+.suhbat .matn { white-space: pre-wrap; word-break: break-word; }
+
+.izoh { background: var(--karta); border: 1px solid var(--chiziq); padding: 8px 12px; border-radius: 4px; }
+.holat-forma { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.holat-forma label:nth-of-type(2) { flex: 1 1 320px; }
+.holat-forma textarea { width: 100%; }
+
+.mahsulot { background: var(--karta); border: 1px solid var(--chiziq); border-radius: 6px; padding: 10px 12px; margin: 10px 0; }
+.mahsulot.nofaol { opacity: .7; }
+.mahsulot table { border: none; }
+.qaror { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.qaror input { flex: 1 1 240px; }
+
+.login { max-width: 360px; margin: 10vh auto; background: var(--karta); border: 1px solid var(--chiziq);
+         border-radius: 8px; padding: 24px; }
+.login form { display: flex; flex-direction: column; gap: 12px; }
+.login label input { width: 100%; }
+
+@media (max-width: 640px) {
+  table.kv th { width: auto; }
+  .suhbat li { max-width: 100%; }
+}

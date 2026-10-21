@@ -1,0 +1,76 @@
+# Ishlab chiqaruvchi saytlari — mahsulot tarkibi shu yerdan yig'iladi (specs_run.py, KATALOG_ARXITEKTURA.md §6).
+#
+# DIQQAT: bu NAMUNA. Quyidagi manzillar (.example) haqiqiy sayt emas va hech qachon yig'ilmaydi.
+# Haqiqiy ro'yxat: OX'dagi brend maydonidan chiqariladi, egasi har brendning RASMIY saytini tasdiqlaydi
+# [?] egasi tasdiqlaydi (SAVOLLAR.md M1). Tasdiqlangan sayt uchun enabled = true qilinadi.
+#
+# Maydonlar:
+#   id            — qisqa nom (kichik lotin harf, raqam, - _): navbat va holatda shu nom bilan ko'rinadi
+#   manufacturer  — ishlab chiqaruvchi (spec_sources.manufacturer)
+#   brands        — OX katalogidagi brend nomlari (bog'lash uchun); bo'sh bo'lsa manufacturer olinadi
+#   base_url      — rasmiy sayt (faqat http/https, 80/443 port)
+#   start_urls    — katalog sahifalari (shu saytdan) va/yoki
+#   sitemap       — sitemap.xml manzili (bir yoki bir nechta)
+#   url_include   — mahsulot sahifasi manzili shabloni (regex, masalan "/product/"); bo'lmasa har sahifa tekshiriladi
+#   url_exclude   — kirilmaydigan yo'llar (regex)
+#   parser        — jsonld (schema.org Product) | table ("nom: qiymat" jadval) | pdf-link (texnik varaqa havolasi)
+#   refresh_days  — 1..3 kun (SAVOLLAR.md M2 [?] egasi tasdiqlaydi; standart 2)
+#   enabled       — false: yig'ilmaydi (standart). Egasi saytni tasdiqlagach true
+#   max_pages     — bir yig'ishda ko'pi bilan shuncha sahifa
+#   delay_secs    — shu saytga so'rovlar orasidagi kamida soniya (1 dan kam bo'lmaydi; robots.txt Crawl-delay ustun)
+#   auto_approve  — true bo'lsa ishonchi >= 0.85 bog'lanish odamsiz tasdiqlanadi. STANDART false: hammasi
+#                   dashboard'da odam tasdiqlaydi (POYDEVOR 11.1 #18). Faqat egasi yoqadi
+#   lang          — sahifa tili (uz | ru | en), <html lang> bo'lmasa ishlatiladi
+#   extra_hosts   — shu manbaning boshqa domenlari (masalan CDN emas, ikkinchi til domeni)
+
+[umumiy]
+# User-Agent ichidagi aloqa (sayt egasi kim yig'ayotganini bilsin). SPECS_KONTAKT (.env) ustun.
+# Haqiqiy yig'ish kontaktsiz ishga tushmaydi.
+kontakt = "<kontakt: egasi kiritadi>"
+max_bytes = 3000000
+timeout_secs = 20
+max_redirects = 5
+
+[[manba]]
+id = "namuna-quvur"
+manufacturer = "<plastik quvur ishlab chiqaruvchisi>"
+brands = ["<brend>"]
+base_url = "https://quvur-zavodi.example/"
+sitemap = "https://quvur-zavodi.example/sitemap.xml"
+url_include = ["/catalog/[^/]+/$"]
+url_exclude = ["/search", "/cart", "/login"]
+parser = "jsonld"
+refresh_days = 2
+enabled = false
+max_pages = 300
+delay_secs = 2.0
+auto_approve = false
+lang = "ru"
+
+[[manba]]
+id = "namuna-sement"
+manufacturer = "<sement zavodi>"
+base_url = "https://sement-zavodi.example/"
+start_urls = ["https://sement-zavodi.example/uz/mahsulotlar/"]
+url_include = ["/uz/mahsulot/"]
+parser = "table"
+refresh_days = 3
+enabled = false
+max_pages = 50
+delay_secs = 3.0
+auto_approve = false
+lang = "uz"
+
+[[manba]]
+id = "namuna-boyoq"
+manufacturer = "<bo'yoq brendi>"
+base_url = "https://boyoq-brendi.example/"
+start_urls = ["https://boyoq-brendi.example/products/"]
+url_include = ["/products/[a-z0-9-]+$"]
+parser = "pdf-link"
+refresh_days = 3
+enabled = false
+max_pages = 100
+delay_secs = 2.0
+auto_approve = false
+lang = "ru"

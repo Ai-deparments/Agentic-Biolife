@@ -1,0 +1,11 @@
+[Unit]
+Description=KUMUSH NUR mahsulot tarkibi yig'uvchisi — har kuni 03:00 (Toshkent)
+
+[Timer]
+# Vaqt zonasi aniq yozilgan: server qaysi zonada bo'lmasin, 03:00 Asia/Tashkent (qo'ng'iroqlar eng kam payt)
+OnCalendar=*-*-* 03:00:00 Asia/Tashkent
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

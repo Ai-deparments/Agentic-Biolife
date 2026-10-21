@@ -1,0 +1,116 @@
+; KUMUSH NUR AI operator: Uztelecom SIP liniyasi (PJSIP), FAQAT KIRUVCHI qo'ng'iroqlar.
+; Shablon: deploy/kumush/asterisk/pjsip_kumush.conf.tmpl -> /etc/asterisk/pjsip_kumush.conf (egasi asterisk, 0400:
+; parol bor, asterisk guruhidagi boshqa foydalanuvchilar ham o'qiy olmaydi). Yaratadi: deploy/kumush/install.sh
+; (.env dagi SIP_* qiymatlardan). Qo'lda tahrir qilmang: .env ni o'zgartirib, install.sh ni qayta ishga tushiring.
+; Asosiy /etc/asterisk/pjsip.conf ga faqat bitta qator qo'shiladi:  #include pjsip_kumush.conf
+;
+; Qiymatlar Uztelecom'ning SIP ulanish varaqasi kelguncha NAMUNA (TEXNIK_TOPILMALAR.md §1). vos.uztelecom.uz SIP
+; server emas (FreePhone portali). Kerak: softswitch IP/host va port, login formati, parol, usul (registratsiya yoki
+; IP orqali), INVITE va RTP keladigan IP'lar, kodek (G.711 A-law), kanallar soni, caller ID yoqilgan, chiquvchi va
+; xalqaro qo'ng'iroqlar bloklangan.
+;
+; DIQQAT: bitta SIP akkaunt faqat BIR joyda ro'yxatdan o'tadi. Shu login ofis IP-telefonida, softfonda yoki eski
+; ATS'da ham ro'yxatdan o'tgan bo'lsa, botni ulashdan OLDIN u yerdan o'chiring, aks holda qo'ng'iroqlar adashadi.
+;
+; Transport YARATILMAYDI: shu serverdagi mavjud [{{TRANSPORT}}] (Sun/Adamari'niki, UDP 5060) ishlatiladi. NAT va
+; tashqi IP sozlamasi ham o'sha transportda (xost darajasi), bu fayl unga tegmaydi.
+; Tanlangan usul: {{SIP_USUL}}  (.env: SIP_USUL=reg | ip)
+;
+; FAQAT KIRUVCHI — trunk darajasida ham (dialplan'ga ishonib qolinmaydi; umumiy serverda boshqa dialplan, call-file
+; yoki CLI ham Dial() qila oladi):
+;   - type=aor (contact) YO'Q: "PJSIP/<raqam>@kumush-in" — kontakt yo'q, chiquvchi qo'ng'iroq bo'lmaydi. Kiruvchi
+;     qo'ng'iroq ichidagi BYE / re-INVITE dialog yo'lidan ketadi (aor kerak emas); liniya holati — registratsiyadan
+;     (kumush-watchdog / kumush_health), qualify emas;
+;   - endpoint'da outbound_auth standartda YO'Q (.env SIP_BYE_AUTH=0): "PJSIP/kumush-in/sip:<raqam>@<softswitch>"
+;     kabi chiquvchi INVITE provayder so'roviga (401) javob bera olmaydi. Birinchi sinov qo'ng'iroqlarida provayder
+;     BYE ga 401 qaytarsa — SIP_BYE_AUTH=1 va install.sh;
+;   - identify_by=ip: endpoint From-username bo'yicha TANLANMAYDI (standart username,ip da 5060 ga yeta oladigan
+;     istalgan xost "From: kumush-in" bilan parolsiz INVITE yuborib, bizning kontekstga soxta raqam bilan kirardi).
+;     Registratsiya (line=yes) va softswitch IP'si (identify) bo'yicha tanlash ishlaydi;
+;   - Uztelecom tomonda chiquvchi va xalqaro qo'ng'iroqlar BLOKLANGAN bo'lishi shart (ORNATISH.md §6, SAVOLLAR T7).
+
+; >>> REG: registratsiya varianti (standart, SIP_USUL=reg). Asterisk Uztelecom'ga REGISTER yuboradi; kelgan INVITE
+;     line=yes belgisi orqali shu endpoint'ga bog'lanadi (bir xil softswitch'dagi boshqa trunk'lar bilan adashmaydi).
+[kumush-in]
+type=registration
+transport={{TRANSPORT}}
+outbound_auth=kumush-in-auth
+server_uri=sip:{{SIP_SERVER}}
+client_uri=sip:{{SIP_USER}}@{{SIP_DOMAIN}}
+contact_user={{SIP_USER}}
+expiration=300
+retry_interval=30
+; 403 dan keyin tez qayta urinmaslik: ketma-ket noto'g'ri parolda akkaunt ~180 s bloklanishi mumkin
+forbidden_retry_interval=300
+fatal_retry_interval=60
+max_retries=10000
+; standart "yes": bitta rad javobidan keyin reload'gacha qayta urinmaydi (POYDEVOR 2.2)
+auth_rejection_permanent=no
+line=yes
+endpoint=kumush-in
+
+[kumush-in-auth]
+type=auth
+auth_type=userpass
+username={{SIP_AUTH_USER}}
+password={{SIP_PASS}}
+
+[kumush-in]
+type=endpoint
+transport={{TRANSPORT}}
+; kiruvchi qo'ng'iroq faqat botga: kumush-kiruvchi kontekstida Dial() yo'q
+context=kumush-kiruvchi
+; From-username bo'yicha tanlash yo'q (parolsiz soxta INVITE) — faqat registratsiya (line) va IP (identify)
+identify_by=ip
+disallow=all
+allow=alaw,ulaw
+; provayder BYE/re-INVITE ga 401 bilan javob bersa (.env SIP_BYE_AUTH=1) — aks holda izoh: chiquvchi INVITE
+; provayder so'roviga javob bera olmasin
+;BYE; outbound_auth=kumush-in-auth
+from_user={{SIP_USER}}
+from_domain={{SIP_DOMAIN}}
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+dtmf_mode=rfc4733
+; media o'lsa (provayder RTP yubormay qo'ysa) qo'ng'iroqni shuncha soniyada uzadi (POYDEVOR 3.1; 0 — o'chiq)
+rtp_timeout={{RTP_TIMEOUT}}
+; REFER (o'tkazish) va SUBSCRIBE yo'q: qo'ng'iroqni boshqa raqamga burib bo'lmaydi (toll-fraud yo'li yopiq)
+allow_transfer=no
+allow_subscribe=no
+; <<< REG
+
+; >>> REG_IDENTIFY: softswitch IP'sidan kelgan INVITE ham shu endpoint'ga (provayder line belgisini tashlab yuborsa).
+;     Shu IP boshqa trunk'da ham bo'lsa install.sh buni o'chiradi: boshqa kompaniya qo'ng'irog'i botga tushmasin.
+[kumush-in-identify]
+type=identify
+endpoint=kumush-in
+match={{SIP_MATCH}}
+; <<< REG_IDENTIFY
+
+;IP; ; --- IP-auth varianti (SIP_USUL=ip): registratsiya va parol YO'Q. Uztelecom INVITE'ni to'g'ridan-to'g'ri
+;IP; ;     shu serverning IP'siga yuboradi (server IP'sini Uztelecom'ga bering); endpoint faqat identify (softswitch
+;IP; ;     IP) orqali tanlanadi. Firewall'da UDP 5060 faqat softswitch IP'laridan ochiq bo'lsin.
+;IP; [kumush-in]
+;IP; type=endpoint
+;IP; transport={{TRANSPORT}}
+;IP; context=kumush-kiruvchi
+;IP; identify_by=ip
+;IP; disallow=all
+;IP; allow=alaw,ulaw
+;IP; from_user={{SIP_USER}}
+;IP; from_domain={{SIP_DOMAIN}}
+;IP; direct_media=no
+;IP; rtp_symmetric=yes
+;IP; force_rport=yes
+;IP; rewrite_contact=yes
+;IP; dtmf_mode=rfc4733
+;IP; rtp_timeout={{RTP_TIMEOUT}}
+;IP; allow_transfer=no
+;IP; allow_subscribe=no
+;IP;
+;IP; [kumush-in-identify]
+;IP; type=identify
+;IP; endpoint=kumush-in
+;IP; match={{SIP_MATCH}}

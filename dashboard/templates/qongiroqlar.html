@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "_makro.html" as mk %}
+{% block content %}
+<h1>Qo'ng'iroqlar <small class="xira">{{ jami }} ta</small></h1>
+{% if xabar %}<p class="ogoh">{{ xabar }}</p>{% endif %}
+<form method="get" action="/qongiroqlar" class="filtr">
+  <label>Sanadan <input type="date" name="sana_dan" value="{{ filtr.sana_dan }}"></label>
+  <label>Sanagacha <input type="date" name="sana_gacha" value="{{ filtr.sana_gacha }}"></label>
+  <label>Til
+    <select name="til">
+      <option value="">hammasi</option>
+      {% for t in TILLAR %}<option value="{{ t }}"{% if filtr.til == t %} selected{% endif %}>{{ TIL_NOMI[t] }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Holat
+    <select name="holat">
+      <option value="">hammasi</option>
+      {% for h in QONGIROQ_HOLATLARI %}<option value="{{ h }}"{% if filtr.holat == h %} selected{% endif %}>{{ QONGIROQ_HOLAT_NOMI[h] }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Telefon <input name="tel" value="{{ filtr.tel }}" inputmode="numeric" maxlength="20"></label>
+  <button type="submit">Ko'rsatish</button>
+  <a href="/qongiroqlar">tozalash</a>
+</form>
+{{ mk.qongiroq_jadvali(rows, msoni) }}
+{{ mk.sahifalash("/qongiroqlar", qs, sahifa, sahifalar) }}
+{% endblock %}

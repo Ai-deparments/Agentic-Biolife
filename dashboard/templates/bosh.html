@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Bosh sahifa <small class="xira">{{ bugun }}</small></h1>
+{% for o in ogohlar %}<p class="ogoh">{{ o }}</p>{% endfor %}
+
+<section class="kartalar">
+  <div class="karta">
+    <h3>Qo'ng'iroqlar</h3>
+    {% if q_bugun %}
+    <p class="katta">{{ q_bugun.jami }} <small>bugun</small></p>
+    <p>7 kun: <b>{{ q_hafta.jami }}</b></p>
+    <p class="xira">bugun: tugadi {{ q_bugun.tugadi }}, jim {{ q_bugun.jim }}, xato {{ q_bugun.xato }}{% if q_bugun.jarayonda %}, hozir {{ q_bugun.jarayonda }}{% endif %}</p>
+    {% if q_hafta.ortacha_s %}<p class="xira">o'rtacha suhbat (7 kun): {{ q_hafta.ortacha_s | davomiylik }}</p>{% endif %}
+    {% if q_hafta.tillar %}<p class="xira">tillar (7 kun):{% for t, n in q_hafta.tillar.items() %} {{ TIL_NOMI.get(t, t) }} {{ n }}{% if not loop.last %},{% endif %}{% endfor %}</p>{% endif %}
+    {% else %}<p class="xira">jurnal mavjud emas</p>{% endif %}
+  </div>
+  <div class="karta{% if xato_24 %} qizil{% endif %}">
+    <h3>Tizim xatolari (24 soat)</h3>
+    <p class="katta">{{ xato_24 }}</p>
+    <p class="xira">"xato" holatidagi qo'ng'iroqlar: mijoz aybi emas, tizim nosozligi</p>
+    {% if xato_24 %}<p><a href="/qongiroqlar?holat=xato">ko'rish</a></p>{% endif %}
+  </div>
+  <div class="karta{% if m_ochiq.get('shikoyat') %} sariq{% endif %}">
+    <h3>Ochiq shikoyatlar</h3>
+    <p class="katta">{{ m_ochiq.get("shikoyat", 0) }}</p>
+    <p><a href="/murojaatlar?turi=shikoyat&amp;holat=ochiq">ko'rish</a></p>
+  </div>
+  <div class="karta">
+    <h3>B2B so'rovlar</h3>
+    <p class="katta">{{ m_bugun.get("b2b", 0) }} <small>bugun</small></p>
+    <p>7 kun: <b>{{ m_hafta.get("b2b", 0) }}</b>, ochiq: <b>{{ m_ochiq.get("b2b", 0) }}</b></p>
+    <p><a href="/murojaatlar?turi=b2b">ko'rish</a></p>
+  </div>
+  <div class="karta">
+    <h3>ROP'ga ulanganlar</h3>
+    <p class="katta">{{ m_bugun.get("rop", 0) }} <small>bugun</small></p>
+    <p>7 kun: <b>{{ m_hafta.get("rop", 0) }}</b>, ochiq: <b>{{ m_ochiq.get("rop", 0) }}</b></p>
+    <p><a href="/murojaatlar?turi=rop">ko'rish</a></p>
+  </div>
+  <div class="karta{% if not kat.mavjud or kat.eskirgan %} qizil{% endif %}">
+    <h3>Katalog</h3>
+    {% if kat.mavjud %}
+    <p class="katta">{{ kat.soni if kat.soni is not none else "—" }} <small>mahsulot</small></p>
+    <p>snapshot: {{ kat.generated_at | vaqt }} ({{ kat.yosh_daq | yosh }}){% if kat.eskirgan %} <b>ESKIRGAN</b>{% endif %}</p>
+    <p class="xira">manba: {{ kat.source or "—" }}</p>
+    {% else %}<p class="xira">mavjud emas: {{ kat.sabab }}</p>{% endif %}
+    <p>oxirgi muvaffaqiyatli sinxron:
+      {% if oxirgi_ok %}{{ oxirgi_ok | vaqt }} ({{ ok_yosh | yosh }}){% else %}<span class="xira">{{ sinxron_sabab or "hali yo'q" }}</span>{% endif %}</p>
+  </div>
+</section>
+
+<h2>Murojaatlar turi bo'yicha</h2>
+<div class="jadval-o">
+<table>
+  <thead><tr><th>Turi</th><th>Bugun</th><th>7 kun</th><th>Ochiq</th></tr></thead>
+  <tbody>
+  {% for t in TURLAR %}
+    <tr><td><a href="/murojaatlar?turi={{ t }}">{{ TUR_NOMI[t] }}</a></td><td>{{ m_bugun.get(t, 0) }}</td><td>{{ m_hafta.get(t, 0) }}</td><td>{{ m_ochiq.get(t, 0) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

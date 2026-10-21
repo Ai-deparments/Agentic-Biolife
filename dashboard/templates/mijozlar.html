@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% import "_makro.html" as mk %}
+{% block content %}
+<h1>Mijozlar</h1>
+{% if xabar %}<p class="ogoh">{{ xabar }}</p>{% endif %}
+<form method="get" action="/mijozlar" class="filtr">
+  <label>Telefon <input name="tel" value="{{ tel }}" inputmode="numeric" maxlength="20" placeholder="901234567"></label>
+  <button type="submit">Qidirish</button>
+</form>
+{% if tel|length >= 5 %}
+  <h2>{{ tel }} <small class="xira">{{ qlar | length }} qo'ng'iroq, {{ mlar | length }} murojaat</small></h2>
+  <h3>Murojaatlar</h3>
+  {{ mk.murojaat_jadvali(mlar) }}
+  <h3>Qo'ng'iroqlar</h3>
+  {{ mk.qongiroq_jadvali(qlar) }}
+{% else %}
+  <h2>Oxirgi 30 kunda qo'ng'iroq qilganlar</h2>
+  <div class="jadval-o">
+  <table>
+    <thead><tr><th>Telefon</th><th>Qo'ng'iroqlar</th><th>Oxirgisi</th></tr></thead>
+    <tbody>
+    {% for r in royxat %}
+      <tr><td><a href="/mijozlar?tel={{ r.phone | urlencode }}">{{ r.phone }}</a></td><td>{{ r.n }}</td><td class="nw">{{ r.oxirgi | vaqt }}</td></tr>
+    {% else %}
+      <tr><td colspan="3" class="bosh">Hali qo'ng'iroq yo'q.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+{% endif %}
+{% endblock %}

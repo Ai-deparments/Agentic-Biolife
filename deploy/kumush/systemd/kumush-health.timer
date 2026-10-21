@@ -1,0 +1,9 @@
+[Unit]
+Description=KUMUSH NUR sog'liq tekshiruvi — har daqiqa (:30 da; Sun'niki :00 da)
+
+[Timer]
+OnCalendar=*:*:30
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

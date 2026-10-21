@@ -1,0 +1,25 @@
+[Unit]
+Description=KUMUSH NUR zaxirasi: data/kumush.db (sqlite backup API) + PostgreSQL kumush_nur (pg_dump), age bilan shifrlanadi
+After=postgresql.service
+OnFailure=kumush-alert@%n.service
+
+[Service]
+Type=oneshot
+# root: pg_dump postgres sifatida (peer auth, parol kerak emas). root:root 0755 nusxa, tizim python3 (kumush venv emas)
+ExecStart=/usr/local/sbin/kumush-backup
+Environment=KUMUSH_APP=/opt/kumushnur
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h
+PrivateTmp=yes
+# ── Izolyatsiya: root, lekin faqat zaxira papkasiga (va alert uchun kumush data/) yozadi; Sun/Adamari va Asterisk
+#    fayllari umuman ko'rinmaydi. Kumush fayllarini skript KUMUSH sifatida o'qiydi (runuser) — symlink bilan boshqa
+#    tenant sirlarini zaxiraga qo'shib bo'lmaydi. /var/backups/kumushnur ni install.sh yaratadi (root 0700)
+ProtectSystem=strict
+ReadWritePaths=/var/backups/kumushnur -/opt/kumushnur/data
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/etc/asterisk -/var/lib/asterisk -/var/spool/asterisk -/var/log/asterisk

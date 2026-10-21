@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% import "_makro.html" as mk %}
+{% block content %}
+<p><a href="/murojaatlar?turi={{ m.turi }}">&larr; {{ TUR_NOMI.get(m.turi, m.turi) }}</a></p>
+<h1>Murojaat #{{ m.id }} <small class="xira">{{ TUR_NOMI.get(m.turi, m.turi) }}</small> {{ mk.holat_belgi(m.holat) }}</h1>
+{% if ok %}<p class="yaxshi">Saqlandi.</p>{% endif %}
+{% if xabar %}<p class="ogoh">{{ xabar }}</p>{% endif %}
+<div class="jadval-o">
+<table class="kv">
+  <tr><th>Sana</th><td>{{ m.created_at | vaqt(true) }}</td></tr>
+  <tr><th>Telefon</th><td>{% if m.phone %}<a href="/mijozlar?tel={{ tel }}">{{ m.phone }}</a>{% else %}—{% endif %}</td></tr>
+  <tr><th>Til</th><td>{{ TIL_NOMI.get(m.lang, m.lang or "—") }}</td></tr>
+  <tr><th>Qo'ng'iroq</th><td>{% if m.call_id %}<a href="/qongiroqlar/{{ m.call_id }}">{{ qong.started_at | vaqt if qong else m.call_id }}</a>{% if qong %} · {{ qong.duration_s | davomiylik }}{% endif %}{% else %}—{% endif %}</td></tr>
+</table>
+</div>
+
+<h2>Mazmun</h2>
+<div class="jadval-o">
+<table class="kv">
+{% for nom, qiymat in mazmun_qatorlari(m.mazmun) %}
+  <tr><th>{{ nom }}</th><td class="pre">{{ qiymat }}</td></tr>
+{% else %}
+  <tr><td class="xira">bo'sh</td></tr>
+{% endfor %}
+</table>
+</div>
+
+<h2>Xodim izohlari</h2>
+{% if m.izoh %}<div class="pre izoh">{{ m.izoh }}</div>{% else %}<p class="xira">Hali izoh yo'q.</p>{% endif %}
+
+<h2>Holatni o'zgartirish</h2>
+<form method="post" action="/murojaatlar/{{ m.id }}/holat" class="holat-forma">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Yangi holat
+    <select name="holat">
+      {% for h in otishlar %}<option value="{{ h }}">{{ HOLAT_NOMI[h] }}</option>{% endfor %}
+      <option value="{{ m.holat }}">o'zgarmaydi (faqat izoh)</option>
+    </select>
+  </label>
+  <label>Izoh <textarea name="izoh" rows="3" maxlength="2000" placeholder="nima qilindi, kim bog'landi..."></textarea></label>
+  <button type="submit">Saqlash</button>
+</form>
+{% endblock %}

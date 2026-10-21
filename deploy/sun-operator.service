@@ -1,0 +1,24 @@
+[Unit]
+Description=SUN-HIGHTECH AI operator (Asterisk AudioSocket <-> VoiceLab STT/LLM/TTS yoki Gemini Live)
+After=network-online.target asterisk.service
+Wants=network-online.target
+# crash-loop'da ham systemd hech qachon "taslim bo'lmasin" (start-limit-hit) — sun_health.py alert beradi
+StartLimitIntervalSec=0
+
+[Service]
+User=sunop
+Group=sunop
+SupplementaryGroups=sunspool
+UMask=0027
+WorkingDirectory=/opt/sunhightech
+ExecStart=/opt/sunhightech/venv/bin/python sun_operator.py --sip
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+# faol qo'ng'iroqlar tugashi + tahlil/drenaj (DRAIN_TOTAL_SECS=150) — SIGKILL drenaj o'rtasida bo'lmasin
+TimeoutStopSec=270
+# xotira tugasa OOM-killer botni oxirgi navbatda o'ldirsin (POYDEVOR 11.2, SA-09)
+OOMScoreAdjust=-800
+
+[Install]
+WantedBy=multi-user.target

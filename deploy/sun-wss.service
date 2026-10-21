@@ -1,0 +1,21 @@
+[Unit]
+Description=SUN-HIGHTECH WebSocket-SIP ko'prigi (PBX wss <-> AudioSocket bot, Asterisk'siz)
+After=network-online.target sun-operator.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=sunop
+Group=sunop
+SupplementaryGroups=sunspool
+UMask=0027
+WorkingDirectory=/opt/sunhightech
+ExecStart=/opt/sunhightech/venv/bin/python sun_wss.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=3
+TimeoutStopSec=150
+OOMScoreAdjust=-800
+
+[Install]
+WantedBy=multi-user.target

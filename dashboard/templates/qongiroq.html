@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_makro.html" as mk %}
+{% block content %}
+<p><a href="/qongiroqlar">&larr; qo'ng'iroqlar</a></p>
+<h1>Qo'ng'iroq <small class="xira">{{ c.id }}</small></h1>
+<div class="jadval-o">
+<table class="kv">
+  <tr><th>Boshlandi</th><td>{{ c.started_at | vaqt(true) }}</td></tr>
+  <tr><th>Tugadi</th><td>{{ c.ended_at | vaqt(true) }}</td></tr>
+  <tr><th>Davomiylik</th><td>{{ c.duration_s | davomiylik }}</td></tr>
+  <tr><th>Telefon</th><td>{% if c.phone %}<a href="/mijozlar?tel={{ tel }}">{{ c.phone }}</a>{% else %}<span class="xira">yashirin</span>{% endif %}</td></tr>
+  <tr><th>Yo'nalish</th><td>{{ "kiruvchi" if c.direction != "out" else "chiquvchi" }}</td></tr>
+  <tr><th>Til</th><td>{{ TIL_NOMI.get(c.lang, c.lang or "—") }}</td></tr>
+  <tr><th>Holat</th><td>{{ mk.qholat_belgi(c.status) }}</td></tr>
+  <tr><th>Tugatdi</th><td>{{ TUGATDI_NOMI.get(c.ended_by, c.ended_by or "—") }}{% if c.end_detail %} <span class="xira">({{ c.end_detail }})</span>{% endif %}</td></tr>
+  <tr><th>Operator</th><td>{{ c.persona or "—" }}</td></tr>
+  <tr><th>Kechikish p50</th><td>{{ (c.latency_p50_ms | round | int) ~ " ms" if c.latency_p50_ms else "—" }}</td></tr>
+  {% set m = c.metrics or {} %}
+  {% if m %}
+  <tr><th>Ko'rsatkichlar</th><td class="xira">bo'lishlar {{ m.get("barge_ins", 0) }}, hold {{ m.get("holds", 0) }}, guard {{ m.get("guard_drops", 0) }}, til almashishi {{ m.get("lang_switches", 0) }}{% if m.get("rescued") %}, <b>QUTQARUV</b>{% endif %}{% if m.get("last_error") %}, oxirgi xato: {{ m.get("last_error") }}{% endif %}</td></tr>
+  {% endif %}
+  {% if c.analysis and c.analysis.get("ai") %}
+  <tr><th>Xulosa (AI)</th><td>{{ c.analysis.ai.get("xulosa") | qiymat }}</td></tr>
+  {% endif %}
+</table>
+</div>
+
+<h2>Murojaatlar</h2>
+{{ mk.murojaat_jadvali(mlar) }}
+
+<h2>Suhbat <small class="xira">{{ c.turns | length }} ta turn</small></h2>
+<ol class="suhbat">
+{% for t in c.turns %}
+  {% if t.get("user_text") %}<li class="mijoz"><span class="kim">Mijoz <small>{{ t.get("time", "") }}</small></span><div class="matn">{{ t.get("user_text") }}</div></li>{% endif %}
+  {% if t.get("bot_text") %}<li class="bot"><span class="kim">Bot <small>{{ t.get("time", "") }}{% if t.get("latency_ms") %} · {{ t.get("latency_ms") }} ms{% endif %}{% if t.get("tools") %} · {{ t.get("tools") }}{% endif %}</small></span><div class="matn">{{ t.get("bot_text") }}</div></li>{% endif %}
+{% else %}
+  <li class="xira">Suhbat matni yo'q.</li>
+{% endfor %}
+</ol>
+{% endblock %}

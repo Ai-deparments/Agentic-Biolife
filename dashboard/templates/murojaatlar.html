@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "_makro.html" as mk %}
+{% block content %}
+<h1>Murojaatlar <small class="xira">{{ jami }} ta</small></h1>
+{% if xabar %}<p class="ogoh">{{ xabar }}</p>{% endif %}
+{% if not jadval %}<p class="ogoh">Murojaatlar jadvali hali yaratilmagan (bot birinchi murojaatni yozganda paydo bo'ladi).</p>{% endif %}
+<nav class="tablar">
+  <a href="/murojaatlar{% if holat %}?holat={{ holat }}{% endif %}"{% if not turi %} class="faol"{% endif %}>Hammasi</a>
+  {% for t in TURLAR %}
+  <a href="/murojaatlar?{{ urlencode(dict(turi=t, holat=holat) if holat else dict(turi=t)) }}"{% if turi == t %} class="faol"{% endif %}>{{ TUR_NOMI[t] }}{% if ochiq.get(t) %} <span class="son">{{ ochiq[t] }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+<form method="get" action="/murojaatlar" class="filtr">
+  {% if turi %}<input type="hidden" name="turi" value="{{ turi }}">{% endif %}
+  <label>Holat
+    <select name="holat">
+      <option value="">hammasi</option>
+      {% for h in ("ochiq",) + HOLATLAR %}<option value="{{ h }}"{% if holat == h %} selected{% endif %}>{{ HOLAT_NOMI[h] }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Ko'rsatish</button>
+  <a href="/murojaatlar/eksport.csv?{{ urlencode(qs) }}">CSV (Excel)</a>
+  <a href="/murojaatlar/eksport.csv?{{ urlencode(dict(qs, ajratgich='vergul')) }}">CSV (vergul)</a>
+</form>
+{{ mk.murojaat_jadvali(rows, not turi) }}
+{{ mk.sahifalash("/murojaatlar", qs, sahifa, sahifalar) }}
+{% endblock %}

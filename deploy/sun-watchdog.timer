@@ -1,0 +1,10 @@
+[Unit]
+Description=SUN-HIGHTECH SIP watchdog — har daqiqa
+
+[Timer]
+# OnBootSec/OnUnitActiveSec emas: daemon-reload'dan keyin "elapsed" holatida muzlab qolmasin (POYDEVOR 7.5)
+OnCalendar=*:*:00
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

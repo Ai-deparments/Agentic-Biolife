@@ -1,0 +1,59 @@
+{% macro sahifalash(yol, qs, sahifa, sahifalar) %}
+{% if sahifalar > 1 %}
+<nav class="sahifalash">
+  {% if sahifa > 1 %}<a href="{{ yol }}?{{ urlencode(dict(qs, sahifa=sahifa - 1)) }}">&larr; oldingi</a>{% endif %}
+  <span>{{ sahifa }} / {{ sahifalar }}</span>
+  {% if sahifa < sahifalar %}<a href="{{ yol }}?{{ urlencode(dict(qs, sahifa=sahifa + 1)) }}">keyingi &rarr;</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}
+
+{% macro holat_belgi(h) %}<span class="belgi h-{{ h }}">{{ HOLAT_NOMI.get(h, h) }}</span>{% endmacro %}
+
+{% macro qholat_belgi(h) %}<span class="belgi q-{{ h }}">{{ QONGIROQ_HOLAT_NOMI.get(h, h or "—") }}</span>{% endmacro %}
+
+{% macro murojaat_jadvali(rows, turi_kerak=True) %}
+<div class="jadval-o">
+<table>
+  <thead><tr><th>#</th><th>Sana</th>{% if turi_kerak %}<th>Turi</th>{% endif %}<th>Holat</th><th>Telefon</th><th>Mazmun</th></tr></thead>
+  <tbody>
+  {% for m in rows %}
+    <tr>
+      <td><a href="/murojaatlar/{{ m.id }}">#{{ m.id }}</a></td>
+      <td class="nw">{{ m.created_at | vaqt }}</td>
+      {% if turi_kerak %}<td>{{ TUR_NOMI.get(m.turi, m.turi) }}</td>{% endif %}
+      <td>{{ holat_belgi(m.holat) }}</td>
+      <td class="nw">{% if m.phone %}<a href="/mijozlar?tel={{ m.phone | urlencode }}">{{ m.phone }}</a>{% else %}—{% endif %}</td>
+      <td>{{ m.qisqa }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="bosh">Murojaat yo'q.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% macro qongiroq_jadvali(rows, msoni={}) %}
+<div class="jadval-o">
+<table>
+  <thead><tr><th>Vaqt</th><th>Telefon</th><th>Til</th><th>Holat</th><th>Davomiylik</th><th>Tugatdi</th><th>Turnlar</th><th>Murojaat</th></tr></thead>
+  <tbody>
+  {% for c in rows %}
+    <tr>
+      <td class="nw"><a href="/qongiroqlar/{{ c.id }}">{{ c.started_at | vaqt }}</a></td>
+      <td class="nw">{% if c.phone %}<a href="/mijozlar?tel={{ c.phone | urlencode }}">{{ c.phone }}</a>{% else %}<span class="xira">yashirin</span>{% endif %}</td>
+      <td>{{ c.lang or "—" }}</td>
+      <td>{{ qholat_belgi(c.status) }}</td>
+      <td>{{ c.duration_s | davomiylik }}</td>
+      <td>{{ TUGATDI_NOMI.get(c.ended_by, c.ended_by or "—") }}</td>
+      <td>{{ c.turn_soni }}</td>
+      <td>{{ msoni.get(c.id, "") }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="bosh">Qo'ng'iroq yo'q.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}

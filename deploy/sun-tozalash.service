@@ -1,0 +1,16 @@
+[Unit]
+Description=SUN-HIGHTECH tozalash (eski qo'ng'iroq fayllari, call-file arxivi, loglar)
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+# "-" — papka yo'q bo'lsa ham qolgan qadamlar bajarilsin
+# Qo'ng'iroq ma'lumoti va .cause fayllari (bot o'qimay qolganlari) — 60 daqiqadan eski
+ExecStart=-/usr/bin/find /var/lib/asterisk/calls_sun -mindepth 1 -maxdepth 1 -type f -mmin +60 -delete
+# Chiquvchi call-file arxivi — 30 kun
+ExecStart=-/usr/bin/find /var/spool/asterisk/outgoing_done -maxdepth 1 -type f -name sun_* -mtime +30 -delete
+# Kechikish o'lchovlari — 30 kun
+ExecStart=-/usr/bin/find /opt/sunhightech/timing_logs -maxdepth 1 -type f -name *.csv -mtime +30 -delete
+# Aylantirilgan hodisalar jurnali — 30 kun (data/xotira ni bot o'zi tozalaydi)
+ExecStart=-/usr/bin/find /opt/sunhightech/data -maxdepth 1 -type f -name events.jsonl.1 -mtime +30 -delete

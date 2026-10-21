@@ -1,0 +1,10 @@
+[Unit]
+Description=SUN-HIGHTECH data/sun.db zaxirasi (sqlite backup API) -> /var/backups/sunhightech
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+# root:root 0755 nusxa (sozla.sh); tizim python3 ishlatiladi — sunop venv emas
+ExecStart=/usr/local/sbin/sun-backup
+Environment=SUN_APP=/opt/sunhightech

@@ -1,0 +1,21 @@
+[Unit]
+Description=SUN-HIGHTECH chiquvchi qo'ng'iroqlar (Odoo zayavkalari -> AI operator)
+After=network-online.target asterisk.service sun-operator.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=sunop
+Group=sunop
+SupplementaryGroups=sunspool
+UMask=0027
+WorkingDirectory=/opt/sunhightech
+ExecStart=/opt/sunhightech/venv/bin/python sun_dialer.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+# SIGTERM: davom etayotgan qo'ng'iroq natijasi 150 s gacha kutiladi (sunop/dialer.py STOP_GRACE_SECS)
+TimeoutStopSec=180
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

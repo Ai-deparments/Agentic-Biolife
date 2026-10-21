@@ -1,0 +1,49 @@
+[Unit]
+Description=KUMUSH NUR dashboard (CRM: qo'ng'iroqlar, murojaatlar, katalog), faqat 127.0.0.1:8095 (SSH tunnel yoki nginx)
+After=network-online.target postgresql.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=kumush
+Group=kumush
+UMask=0027
+WorkingDirectory=/opt/kumushnur
+ExecStart=/opt/kumushnur/venv/bin/python dashboard_run.py
+Environment=PYTHONUNBUFFERED=1
+# .env da boshqacha yozilgan bo'lsa ham faqat lokal (tashqariga faqat nginx+TLS orqali — ORNATISH.md)
+Environment=DASHBOARD_HOST=127.0.0.1
+Environment=PYTHONDONTWRITEBYTECODE=1
+LogNamespace=kumush
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+# qo'ng'iroqlar (Sun va Kumush operatorlari) ustun: dashboard kam CPU/xotira oladi va OOM'da birinchi o'ladi
+CPUWeight=50
+MemoryMax=512M
+OOMScoreAdjust=300
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/kumushnur/data
+ReadOnlyPaths=/opt/kumushnur
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/etc/asterisk -/var/lib/asterisk -/var/spool/asterisk -/var/backups
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

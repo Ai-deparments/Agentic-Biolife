@@ -1,0 +1,12 @@
+[Unit]
+Description=SUN-HIGHTECH SIP watchdog (sun-in/sun-out registratsiyasi, kerak bo'lsa Asterisk restart)
+After=asterisk.service
+
+[Service]
+Type=oneshot
+# sozla.sh skriptni root:root 0755 qilib /usr/local/sbin ga qo'yadi (root servis sunop yoza oladigan kodni ishlatmasin)
+ExecStart=/usr/local/sbin/sun-watchdog
+Environment=SUN_APP=/opt/sunhightech
+TimeoutStartSec=2min
+# har daqiqadagi start/finish qatorlari journal'ni to'ldirmasin (POYDEVOR 3.2): faqat notice va undan yuqori
+LogLevelMax=notice

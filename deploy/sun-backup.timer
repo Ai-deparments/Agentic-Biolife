@@ -1,0 +1,10 @@
+[Unit]
+Description=SUN-HIGHTECH zaxira — har kuni 03:00 (Toshkent)
+
+[Timer]
+# 03:00 Toshkent (UTC+5) = 22:00 UTC (oldingi kun). Server vaqt zonasi qanday bo'lmasin, UTC aniq yozilgan
+OnCalendar=*-*-* 22:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,51 @@
+; KUMUSH NUR AI operator: dialplan, FAQAT KIRUVCHI qo'ng'iroqlar.
+; Shablon: deploy/kumush/asterisk/extensions_kumush.conf.tmpl -> /etc/asterisk/extensions_kumush.conf
+; (install.sh yaratadi; qo'lda tahrir qilmang). Asosiy extensions.conf ga faqat bitta qator: #include extensions_kumush.conf
+;
+; Sun'ning sinalgan kiruvchi naqshi (sunop/asterisk_conf.py): Answer -> UUID -> qo'ng'iroq ma'lumoti fayli
+; ({{CALLS_DIR}}/<uuid>: "in|<raqam>||") -> AudioSocket(127.0.0.1:{{BRIDGE_PORT}}) -> h: <uuid>.cause.
+; XAVFSIZLIK: bu kontekstlarda Dial(), Originate, System() va "include =>" YO'Q. Kiruvchi qo'ng'iroqdan tashqariga
+; qo'ng'iroq chiqarib bo'lmaydi (toll-fraud yo'li yo'q). Chiquvchi kontekst ataylab yaratilmagan: bot faqat kiruvchi.
+
+[kumush-kiruvchi]
+; Terilgan raqam (DID) odatda Request-URI'da keladi -> ${EXTEN}. Ba'zi provayderlarda u faqat To sarlavhasida bo'ladi,
+; Request-URI esa bo'sh (EXTEN=s). Ikkala holat ham botga; "+998..." ko'rinishi ham.
+exten => _X.,1,Set(KUMUSH_DID=${FILTER(0-9+,${EXTEN})})
+ same => n,Goto(kumush-bot,s,1)
+exten => _+X.,1,Set(KUMUSH_DID=${FILTER(0-9+,${EXTEN})})
+ same => n,Goto(kumush-bot,s,1)
+exten => s,1,Set(KUMUSH_DID=s)
+ same => n,Goto(kumush-bot,s,1)
+
+[kumush-bot]
+exten => s,1,NoOp(KUMUSH NUR kiruvchi)
+;LOG; ; Birinchi qo'ng'iroqlar diagnostikasi (.env: SIP_LOG_BIRINCHI=1): DID qayerda kelyapti va caller ID bormi.
+;LOG; ; messages.log ga NOTICE bo'lib yoziladi; raqamning oxirgi 4 xonasi yashiriladi. Ishonch hosil qilgach:
+;LOG; ; .env da SIP_LOG_BIRINCHI=0, keyin install.sh va --reload.
+;LOG;  same => n,Log(NOTICE,KUMUSH kiruvchi: EXTEN=${KUMUSH_DID} To=${PJSIP_HEADER(read,To)} CALLERID=${CALLERID(num):0:-4}**** (${LEN(${CALLERID(num)})} xona))
+ ; Bir vaqtdagi qo'ng'iroqlar chegarasi (.env: KUMUSH_MAX_CALLS, standart 10 — bitta bot jarayonining o'lchangan
+ ; sig'imi, docs/YUKLAMA_NATIJALARI.md). Avval guruhga qo'shiladi, keyin sanaladi: bir paytda kelgan ikki qo'ng'iroq
+ ; chegaradan oshib o'tmaydi. Kanal go'shak qo'yilganda guruhdan o'zi chiqadi.
+ same => n,Set(GROUP(kumush)=kiruvchi)
+ same => n,GotoIf($[${GROUP_COUNT(kiruvchi@kumush)} > {{KUMUSH_MAX_CALLS}}]?band,1)
+ same => n,Answer()
+ same => n,Set(CALL_UUID=${SHELL(cat /proc/sys/kernel/random/uuid | tr -d '\n')})
+ ; raqam botga fayl orqali (FILTER: faqat raqam va +, fayl/shell injection bo'lmasin)
+ same => n,Set(FILE({{CALLS_DIR}}/${CALL_UUID})=in|${FILTER(0-9+,${CALLERID(num)})}||)
+ same => n,AudioSocket(${CALL_UUID},127.0.0.1:{{BRIDGE_PORT}})
+ same => n,Hangup()
+; Chegara to'lgan: bot ulanmaydi (AudioSocket yo'q, Dial yo'q). Kanal guruhdan chiqariladi (ibora paytida joy
+; egallamasin). Raqam {{CALLS_DIR}}/band-<UNIQUEID> fayliga: "band|<raqam>||<unix vaqt>" — "qayta qo'ng'iroq"
+; murojaati uchun (o'quvchisi hali yo'q: docs/YUKLAMA_NATIJALARI.md; kumush-tozalash 60 daqiqadan eski fayllarni
+; o'chiradi). Ibora "Hozir barcha operatorlar band,
+; o'zimiz qayta qo'ng'iroq qilamiz": Asterisk sounds/kumush/band.* (masalan band.sln24 — VoiceLab TTS keshidagi
+; 24 kHz PCM); fayl bo'lmasa — band signali. CALL_UUID qo'yilmaydi: h extension .cause fayl yozmaydi.
+exten => band,1,Set(GROUP(kumush)=)
+ same => n,Set(FILE({{CALLS_DIR}}/band-${UNIQUEID})=band|${FILTER(0-9+,${CALLERID(num)})}||${EPOCH})
+ same => n,Answer()
+ same => n,Playback(kumush/band)
+ same => n,ExecIf($["${PLAYBACKSTATUS}" != "SUCCESS"]?Busy(3))
+ same => n,Hangup()
+; Mijoz go'shakni qo'yganda Asterisk AudioSocket'ga 0x00 yubormaydi, faqat TCP'ni yopadi. Bot sababni shu fayldan
+; o'qiydi (audiosocket.pop_hangup_cause): "", 0, 16 = oddiy yakun; boshqasi = liniya yoki provayder uzdi.
+exten => h,1,ExecIf($["${CALL_UUID}" != ""]?Set(FILE({{CALLS_DIR}}/${CALL_UUID}.cause)=${HANGUPCAUSE}))

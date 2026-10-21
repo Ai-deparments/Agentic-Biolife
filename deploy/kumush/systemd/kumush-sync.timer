@@ -1,0 +1,12 @@
+[Unit]
+Description=KUMUSH NUR katalog sinxroni — har 30 daqiqada (OX-system)
+
+[Timer]
+# OnBootSec/OnUnitActiveSec emas: daemon-reload'dan keyin "elapsed" holatida muzlab qolmasin (POYDEVOR 7.5)
+OnCalendar=*-*-* *:00/30:00
+# server o'chiq bo'lgan paytda o'tkazib yuborilgan ishga tushish yoqilganda bajariladi
+Persistent=true
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

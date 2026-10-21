@@ -1,0 +1,17 @@
+[Unit]
+Description=SUN-HIGHTECH sog'liq tekshiruvi (port, heartbeat, servislar, SIP, provayder) -> Telegram
+After=network-online.target
+
+[Service]
+Type=oneshot
+# root emas: restart — /etc/sudoers.d/sun-health dagi aniq buyruqlar; SIP holati — sun-watchdog fayli
+User=sunop
+Group=sunop
+SupplementaryGroups=sunspool
+UMask=0027
+WorkingDirectory=/opt/sunhightech
+ExecStart=/opt/sunhightech/venv/bin/python /opt/sunhightech/sun_health.py
+Environment=PYTHONUNBUFFERED=1
+Nice=10
+TimeoutStartSec=4min
+LogLevelMax=notice

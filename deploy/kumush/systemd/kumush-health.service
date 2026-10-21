@@ -1,0 +1,23 @@
+[Unit]
+Description=KUMUSH NUR sog'liq tekshiruvi (port 9095, heartbeat, servislar, SIP kumush-in, katalog) -> Telegram
+After=network-online.target
+
+[Service]
+Type=oneshot
+# root emas: restart — /etc/sudoers.d/kumush-health dagi aniq buyruqlar; SIP holati — kumush-watchdog fayli
+User=kumush
+Group=kumush
+UMask=0027
+WorkingDirectory=/opt/kumushnur
+ExecStart=/opt/kumushnur/venv/bin/python /opt/kumushnur/deploy/kumush/kumush_health.py
+Environment=PYTHONUNBUFFERED=1
+Environment=KUMUSH_WATCHDOG_REG_FILE=/run/kumush-watchdog/registrations
+Nice=10
+TimeoutStartSec=4min
+# har daqiqadagi start/finish qatorlari journal'ni to'ldirmasin (POYDEVOR 3.2)
+LogLevelMax=notice
+# sudo (kumush-operator restart) ishlashi uchun NoNewPrivileges va ProtectSystem=strict YO'Q; qolgan izolyatsiya bor
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/etc/asterisk -/var/lib/asterisk/calls_sun -/var/lib/asterisk/calls -/var/spool/asterisk -/var/log/asterisk -/var/backups

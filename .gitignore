@@ -1,0 +1,39 @@
+# Maxfiy qiymatlar
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Ish vaqti maʼlumotlari
+/logs/
+*.wav
+*.pcm
+
+# Mijoz hujjatlari (tijorat siri, nizom XI) - git ga kirmaydi, faqat shu kompyuterda
+manba/*
+!manba/README.md
+
+# ===== Sun dvigateli (asos) =====
+# ish vaqtidagi ma'lumotlar (sun.db, events.jsonl, heartbeat, health*.json, xotira ...) — namunalardan tashqari
+data/*
+!data/*.namuna
+timing_logs/
+tts_cache_live/
+sinov_natijalari/
+odoo_tekshir_natija.txt
+tts_cache_voicelab/
+# yangilash.sh / sozla.sh o'rnatishda yozadi (git describe)
+VERSION
+
+# Lokal test natijalari
+_sinov/
+
+# Ishchi materiallar
+_work/

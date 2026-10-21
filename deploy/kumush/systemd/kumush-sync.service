@@ -1,0 +1,46 @@
+[Unit]
+Description=KUMUSH NUR: OX-system -> PostgreSQL -> data/katalog.json sinxroni (sync_ox.py --source api)
+After=network-online.target postgresql.service
+Wants=network-online.target
+# sync_ox.py xatoda o'zi ham alert yuboradi; bu esa import xatosi, timeout, OOM kabi holatlar uchun (POYDEVOR 7)
+OnFailure=kumush-alert@%n.service
+
+[Service]
+Type=oneshot
+User=kumush
+Group=kumush
+UMask=0027
+WorkingDirectory=/opt/kumushnur
+# Excel rejimi (token kelguncha): .env KUMUSH_SYNC_SOURCE=excel — install.sh drop-in bilan --source excel qiladi
+ExecStart=/opt/kumushnur/venv/bin/python sync_ox.py --source api
+Environment=PYTHONUNBUFFERED=1
+LogNamespace=kumush
+# 30 daqiqalik oraliqqa sig'sin (oneshot ishlab turgan bo'lsa timer keyingisini ustma-ust qo'ymaydi)
+TimeoutStartSec=20min
+Nice=10
+CPUWeight=20
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+MemoryMax=1G
+OOMScoreAdjust=300
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/kumushnur
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/etc/asterisk -/var/lib/asterisk -/var/spool/asterisk -/var/backups
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
