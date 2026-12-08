@@ -60,6 +60,15 @@ def test_import_takror_va_navbat():
     assert ledbot.sohalar(p)[0] == ("Maktab", 1, 1)
 
 
+def test_navbat_cheklovsiz():
+    """LED_KUNLIK=0 (egasi 12-08): kunlik chegara yo'q — sohadagi hamma yangi kompaniya navbatga; son berilsa cheklanadi."""
+    p = _db()
+    ledbot.import_rows([{"nomi": f"K{i}", "soha": "IT", "telefonlar": [f"90{i:07d}"], "manzil": ""} for i in range(5)],
+                       path=p)
+    assert ledbot.navbatga("IT", 2, p) == {"navbatga": 2, "otkazildi": 0}
+    assert ledbot.navbatga("IT", 0, p) == {"navbatga": 3, "otkazildi": 0}
+
+
 def test_hisobot_va_kampaniya_jadvali():
     p = _db()
     ledbot.import_rows([{"nomi": "Alfa", "soha": "IT", "telefonlar": ["901234567"], "manzil": ""},

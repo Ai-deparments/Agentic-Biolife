@@ -239,7 +239,12 @@ def test_kirish_cookie_chiqish_va_sarlavhalar():
     assert r.headers["cache-control"] == "no-store" and r.headers["x-frame-options"] == "DENY"
     assert "default-src 'self'" in r.headers["content-security-policy"]
     assert not re.search(r'(?:src|href)\s*=\s*"(?:https?:)?//', r.text)      # tashqi resurs (CDN) yo'q
-    assert re.findall(r'<link [^>]*href="([^"]+)"', r.text) == ["/static/style.css"] and "<script" not in r.text
+    # 12-08 dizayn: logotip (favicon), uslub va bitta mahalliy skript (inline skript yo'q, CSP script-src 'self')
+    havolalar = [h.split("?")[0] for h in re.findall(r'<link [^>]*href="([^"]+)"', r.text)]
+    assert havolalar == ["/static/biolife-logo.png", "/static/style.css"]
+    assert [x.split("?")[0] for x in re.findall(r'<script src="([^"]+)"', r.text)] == ["/static/app.js"]
+    assert r.text.count("<script") == 1 and "script-src 'self'" in r.headers["content-security-policy"]
+    assert " on" + "click=" not in r.text and "style=" not in r.text
     # chiqish: CSRF'siz — yo'q, bilan — sessiya o'chadi
     assert c.post("/chiqish", data={}).status_code == 403
     assert c.get("/").status_code == 200

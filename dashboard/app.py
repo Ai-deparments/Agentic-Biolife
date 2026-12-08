@@ -19,6 +19,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -52,7 +53,18 @@ SAHIFA = 50
 MENYU = (("/buyurtmalar", "Buyurtmalar"), ("/", "Bosh sahifa"), ("/qongiroqlar", "Qo'ng'iroqlar"),
          ("/murojaatlar", "Murojaatlar"), ("/lidlar", "Lidlar"), ("/kampaniya", "Kampaniyalar"),
          ("/mijozlar", "Mijozlar"), ("/skript", "Skript"), ("/claude", "Claude"))
+# chap menyu (12-08 dizayn): (guruh, [(havola, nom, belgi)])
+MENYU_GURUH = (("Asosiy", (("/buyurtmalar", "Buyurtmalar", "savat"), ("/", "Bosh sahifa", "uy"),
+                           ("/qongiroqlar", "Qo'ng'iroqlar", "telefon"), ("/murojaatlar", "Murojaatlar", "xat"))),
+               ("Sotuv", (("/lidlar", "Lidlar", "odamlar"), ("/kampaniya", "Kampaniyalar", "karnay"),
+                          ("/mijozlar", "Mijozlar", "kontakt"))),
+               ("Sozlash", (("/skript", "Bot skripti", "hujjat"), ("/claude", "Claude (MCP)", "uchqun"))))
 MCP_BAYT = 64_000                   # /mcp so'rov tanasi chegarasi
+MCP_MISOLLAR = ("Bugun nechta buyurtma bo'ldi va umumiy summasi qancha?",
+                "Oxirgi hafta mijozlar qaysi e'tirozlarni ko'p aytdi? Bot qayerda adashgan?",
+                "Javobsiz qolgan murojaatlarni ro'yxat qilib ber.",
+                "Kompaniyalarga qo'ng'iroqlar natijasi: nechtasi gaplashdi, nechtasi buyurtma berdi?",
+                "Bot skriptini oxirgi 20 ta qo'ng'iroq bilan solishtirib, nimani yaxshilash kerakligini ayt.")
 TUR_NOMI = {"shikoyat": "Shikoyat", "savol": "Savol (javob kerak)", "qayta_qongiroq": "Qayta qo'ng'iroq",
             "qaytarish": "Qaytarish", "operator": "Bosh operator"}
 HOLAT_NOMI = {"yangi": "Yangi", "jarayonda": "Jarayonda", "hal_qilindi": "Hal qilindi", "yopildi": "Yopildi",
@@ -71,7 +83,7 @@ LID_CSV_MAX = 2000                  # CSV yuklashda eng ko'p qator
 LID_CSV_BAYT = 1_000_000
 LID_API_BAYT = 8_000                # /api/lid so'rov tanasi chegarasi
 
-CSP = ("default-src 'self'; style-src 'self'; img-src 'self' data:; script-src 'none'; object-src 'none'; "
+CSP = ("default-src 'self'; style-src 'self'; img-src 'self' data:; script-src 'self'; object-src 'none'; "
        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 
 
@@ -201,6 +213,81 @@ def _toza_kop(v, n: int = 2000) -> str:
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(v or "")).replace("\r\n", "\n").strip()[:n]
 
 
+def _real_suhbatlar(db_path: str, sid: str, n: int = 40, jami: int = 24_000) -> list[str]:
+    """AI uchun shu turdagi oxirgi real qo'ng'iroqlar matni (M — mijoz, O — operator). Faqat o'qish."""
+    from sunop import senariy as SN
+    yon = SN.YONALISH.get(sid, "in")
+    try:
+        con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5)
+    except sqlite3.Error:
+        return []
+    try:
+        sql = ("SELECT c.turns, COALESCE(j.context, '{}') FROM calls c LEFT JOIN dial_jobs j ON j.id = c.job_id "
+               "WHERE c.status = 'tugadi'" + ("" if yon == "hammasi" else " AND c.direction = ?") +
+               " ORDER BY c.started_at DESC LIMIT ?")
+        rows = con.execute(sql, ((yon, n * 3) if yon != "hammasi" else (n * 3,))).fetchall()
+    except sqlite3.Error:
+        rows = []
+    finally:
+        con.close()
+    out, uzun = [], 0
+    for turns, ctx in rows:
+        if yon == "out":
+            try:
+                m = str((json.loads(ctx or "{}") or {}).get("manba") or "").lower()
+            except ValueError:
+                m = ""
+            tur = "qayta" if m == "qayta" else "kompaniya" if m == "kompaniya" else "ariza"
+            if tur != sid:
+                continue
+        try:
+            tl = json.loads(turns or "[]")
+        except ValueError:
+            continue
+        q = []
+        for t in tl if isinstance(tl, list) else []:
+            if isinstance(t, dict) and t.get("user_text"):
+                q.append("M: " + str(t["user_text"])[:300])
+            if isinstance(t, dict) and t.get("bot_text"):
+                q.append("O: " + str(t["bot_text"])[:300])
+        matn = "\n".join(q)[:2500]
+        if len(q) < 2 or uzun + len(matn) > jami:
+            continue
+        out.append(f"--- qo'ng'iroq {len(out) + 1} ---\n{matn}")
+        uzun += len(matn)
+        if len(out) >= n:
+            break
+    return out
+
+
+def _ai_yarat_standart(db_path: str):
+    """AI bilan senariyni yaxshilash: real qo'ng'iroqlar + joriy senariy -> LLM (bot ishlatadigan nutq API) -> JSON."""
+    def yarat(sid: str, joriy_s: dict) -> tuple[dict, str]:
+        import asyncio
+        from sunop import business
+        from sunop import senariy as SN
+        from sunop.vl_llm import VoiceLabText
+        from sunop.voicelab import VoiceLab, VoiceLabChat
+        sorov = SN.ai_sorov(sid, joriy_s, _real_suhbatlar(db_path, sid), business.FACTS)
+
+        async def ish():
+            vl = VoiceLab()
+            try:
+                await vl.start()
+                t = VoiceLabText(VoiceLabChat(vl, concurrency=1, live=False))
+                return await asyncio.wait_for(t.json(sorov, SN.AI_SXEMA, max_tokens=8000), 170)
+            finally:
+                await vl.close()
+        natija = asyncio.run(ish())
+        toza, xato = SN.tozala(natija)
+        if xato:
+            raise ValueError("; ".join(xato))
+        if not toza["nom"]:
+            toza["nom"] = SN.NOMI[sid]
+        return toza, re.sub(r"\s+", " ", str(natija.get("izoh") or "")).strip()[:800]
+    return yarat
+
+
 def create_app(sozlama: Sozlama | None = None, *, w1: bool = True) -> FastAPI:
     """sozlama — None bo'lsa .env dan. w1=False — murojaat holati sunop.murojaat o'rniga o'z SQL'i bilan (zaxira)."""
     s = sozlama or Sozlama.muhitdan()
@@ -210,6 +297,7 @@ def create_app(sozlama: Sozlama | None = None, *, w1: bool = True) -> FastAPI:
                                            umumiy_s=max(s.sessiya_soat * 3, 24) * 3600)
     app.state.cheklov = auth.KirishCheklov()
     app.state.api_cheklov = auth.TezlikCheklov(max=30, oyna_s=60)
+    app.state.mcp_holat = {}                                # oxirgi MCP so'rovi (Claude sahifasida holat)
     jurnal = Jurnal(s.db_path)
     murojaat = Murojaatlar(s.db_path, w1=w1)
     buyurtma = Buyurtmalar(s.db_path)
@@ -236,7 +324,10 @@ def create_app(sozlama: Sozlama | None = None, *, w1: bool = True) -> FastAPI:
                       trim_blocks=True, lstrip_blocks=True)
     env.filters.update(vaqt=f_vaqt, davomiylik=f_davomiylik, pul=f_pul, yosh=f_yosh, tashqi_url=f_tashqi_url,
                        qiymat=qiymat_matni, tel=lambda v: phone_pretty(str(v or "")) or "—")
-    env.globals.update(MENYU=MENYU, TURLAR=TURLAR, HOLATLAR=HOLATLAR, TUR_NOMI=TUR_NOMI, HOLAT_NOMI=HOLAT_NOMI,
+    statik = os.path.join(PAPKA, "static")
+    versiya = str(int(max((os.path.getmtime(os.path.join(statik, f)) for f in os.listdir(statik)), default=0)))
+    env.globals.update(MENYU=MENYU, MENYU_GURUH=MENYU_GURUH, V=versiya, TURLAR=TURLAR, HOLATLAR=HOLATLAR,
+                       TUR_NOMI=TUR_NOMI, HOLAT_NOMI=HOLAT_NOMI,
                        QONGIROQ_HOLAT_NOMI=QONGIROQ_HOLAT_NOMI, TUGATDI_NOMI=TUGATDI_NOMI, TIL_NOMI=TIL_NOMI,
                        TILLAR=TILLAR, QONGIROQ_HOLATLARI=QONGIROQ_HOLATLARI, BUYURTMA_HOLATLARI=BUYURTMA_HOLATLARI,
                        BUYURTMA_HOLAT_NOMI=BUYURTMA_HOLAT_NOMI, LID_HOLATLARI=LID_HOLATLARI,
@@ -765,7 +856,215 @@ def create_app(sozlama: Sozlama | None = None, *, w1: bool = True) -> FastAPI:
         log.info("lid qo'shildi (api) job=%s", job_id)
         return JSONResponse({"ok": True, "job_id": job_id})
 
-    # ── bot skripti: dashboard'dan tahrir (RB Academy "Skript" sahifasi andozasi) ──
+    # ── bot skripti: o'zbekcha senariylar (ProAudit "Oltin senariylar" andozasi, 12-08) + mutaxassis rejimi (prompt) ──
+    app.state.ai_yarat = _ai_yarat_standart(s.db_path)        # testlarda almashtiriladi (tarmoq yo'q)
+    app.state.ai_qulf = threading.Lock()
+
+    def _skript_hajm(sk: dict) -> dict:
+        from sunop import prompts
+        try:
+            return prompts.hajm_tekshir(sk)[1]
+        except Exception as e:  # noqa: BLE001 — sahifa baribir ochilsin
+            log.warning("skript hajmi o'lchanmadi: %s", e)
+            return {}
+
+    def _senariy_sahifa(request: Request, sid: str, *, tahrir: bool = False, qoralama: dict | None = None,
+                        xatolar=(), ok: str = "", status: int = 200, qoida_qoralama: list | None = None):
+        from sunop import senariy as SN, skript
+        sk = skript.joriy()
+        saq = sk.get("senariylar") or {}
+        tablar = [{"id": i, "nom": nom, "izoh": izoh, "ozgargan": i in saq} for i, nom, _, izoh in SN.SENARIYLAR]
+        tablar.append({"id": "qoidalar", "nom": "Qoidalar", "izoh": "Bot hech qachon buzmaydigan qoidalar",
+                       "ozgargan": bool(sk.get("qoidalar"))})
+        ctx = dict(bolim="/skript", sarlavha="Bot skripti", tablar=tablar, sid=sid, tahrir=tahrir, ok=ok,
+                   xatolar=list(xatolar), meta=sk.get("_meta") or {}, hajm=_skript_hajm(sk),
+                   ai_band=app.state.ai_qulf.locked())
+        if sid == "qoidalar":
+            ctx.update(qoidalar=qoida_qoralama if qoida_qoralama is not None else list(sk.get("qoidalar") or []),
+                       lim_qoida=skript.LIM_QOIDA, lim_qoida_matn=skript.LIM_QOIDA_MATN)
+        else:
+            sen = qoralama if qoralama is not None else SN.joriy(saq, sid)
+            ctx.update(s=sen, ozgargan=sid in saq, yonalish=SN.YONALISH[sid], taklif=skript.taklif_ol(sid),
+                       lim=dict(qadam=SN.LIM_QADAM, javob=SN.LIM_JAVOB, matn=SN.LIM_MATN, nom=SN.LIM_NOM,
+                                maqsad=SN.LIM_MAQSAD))
+        return render(request, "skript.html", status=status, **ctx)
+
+    def _sid(v: str) -> str:
+        from sunop import senariy as SN
+        return v if v in SN.IDLAR or v == "qoidalar" else SN.IDLAR[0]
+
+    @app.get("/skript")
+    def skript_get(request: Request, s: str = "", tahrir: str = "", ok: str = ""):
+        joriy(request)
+        return _senariy_sahifa(request, _sid(s), tahrir=tahrir == "1" and s != "qoidalar",
+                               ok=ok if ok in ("saqlandi", "qaytarildi", "standart", "qabul", "rad", "ai") else "")
+
+    def _skript_saqla(request: Request, sess: auth.Sessiya, d: dict, izoh: str = ""):
+        """Tekshiradi (matn + prompt hajmi), saqlaydi. (ok, xatolar, toza)."""
+        from sunop import prompts, skript
+        std = prompts.standart_bolimlar()
+        toza, xato = skript.tekshir(d, std)
+        if not xato:
+            xato, _ = prompts.hajm_tekshir(toza)
+        if xato:
+            return False, xato, toza
+        ok, xato = skript.saqla(toza, f"{sess.user} ({ip_of(request)}){izoh}", std)
+        if ok:
+            log.info("bot skripti saqlandi (%s): bo'limlar %s, senariylar %s, qoidalar %s%s", sess.user,
+                     sorted(toza["bolimlar"]), sorted(toza["senariylar"]), len(toza["qoidalar"]), izoh)
+        return ok, xato, toza
+
+    def _joriy_nusxa() -> dict:
+        from sunop import skript
+        sk = skript.joriy()
+        return {"bolimlar": dict(sk.get("bolimlar") or {}), "qoidalar": list(sk.get("qoidalar") or []),
+                "senariylar": dict(sk.get("senariylar") or {})}
+
+    def _senariy_formadan(forma) -> dict:
+        from sunop import senariy as SN
+        s = {"nom": str(forma.get("nom") or ""), "maqsad": str(forma.get("maqsad") or ""), "qadamlar": []}
+        i = 0
+        while f"q{i}_b" in forma and i < SN.LIM_QADAM + 5:
+            q = {"bosqich": str(forma.get(f"q{i}_b") or ""), "operator": str(forma.get(f"q{i}_o") or ""), "javoblar": []}
+            j = 0
+            while f"q{i}_j{j}_m" in forma and j < SN.LIM_JAVOB + 3:
+                q["javoblar"].append({"mijoz": str(forma.get(f"q{i}_j{j}_m") or ""),
+                                      "operator": str(forma.get(f"q{i}_j{j}_o") or "")})
+                j += 1
+            s["qadamlar"].append(q)
+            i += 1
+        return s
+
+    def _tuzilma(s: dict, amal: str) -> dict:
+        """Tahrir tugmalari: bosqich qo'shish/o'chirish/surish, javob qo'shish/o'chirish (saqlamasdan)."""
+        from sunop import senariy as SN
+        qs = s["qadamlar"]
+        bo = amal.split(":")
+        try:
+            n = [int(x) for x in bo[1:]]
+        except ValueError:
+            return s
+        i = n[0] if n else len(qs) - 1
+        if bo[0] == "qadam_qosh" and len(qs) < SN.LIM_QADAM:
+            qs.insert(min(i + 1, len(qs)), {"bosqich": "", "operator": "", "javoblar": []})
+        elif bo[0] == "qadam_ochir" and 0 <= i < len(qs):
+            qs.pop(i)
+        elif bo[0] == "yuqori" and 0 < i < len(qs):
+            qs[i - 1], qs[i] = qs[i], qs[i - 1]
+        elif bo[0] == "pastga" and 0 <= i < len(qs) - 1:
+            qs[i + 1], qs[i] = qs[i], qs[i + 1]
+        elif bo[0] == "javob_qosh" and 0 <= i < len(qs) and len(qs[i]["javoblar"]) < SN.LIM_JAVOB:
+            qs[i]["javoblar"].append({"mijoz": "", "operator": ""})
+        elif bo[0] == "javob_ochir" and len(n) == 2 and 0 <= i < len(qs) and 0 <= n[1] < len(qs[i]["javoblar"]):
+            qs[i]["javoblar"].pop(n[1])
+        return s
+
+    @app.post("/skript/senariy")
+    async def senariy_post(request: Request):
+        sess = joriy(request)
+        forma = await request.form()
+        csrf_tekshir(sess, str(forma.get("csrf") or ""))
+        sid = _sid(str(forma.get("s") or ""))
+        if sid == "qoidalar":
+            raise _Xato(400, "Noto'g'ri senariy.")
+        s = _senariy_formadan(forma)
+        amal = str(forma.get("amal") or "saqla")
+        if amal != "saqla":
+            return _senariy_sahifa(request, sid, tahrir=True, qoralama=_tuzilma(s, amal))
+        d = _joriy_nusxa()
+        d["senariylar"][sid] = s
+        ok, xato, _ = await run_in_threadpool(_skript_saqla, request, sess, d, f" · senariy {sid}")
+        if not ok:
+            return _senariy_sahifa(request, sid, tahrir=True, qoralama=s, xatolar=xato, status=400)
+        return RedirectResponse(f"/skript?{urlencode({'s': sid, 'ok': 'saqlandi'})}", status_code=303)
+
+    @app.post("/skript/senariy/standart")
+    def senariy_standart(request: Request, s: Annotated[str, Form()] = "", csrf: Annotated[str, Form()] = ""):
+        sess = joriy(request)
+        csrf_tekshir(sess, csrf)
+        sid = _sid(s)
+        d = _joriy_nusxa()
+        d["senariylar"].pop(sid, None)
+        ok, xato, _ = _skript_saqla(request, sess, d, f" · senariy {sid} standartga")
+        if not ok:
+            return _senariy_sahifa(request, sid, xatolar=xato, status=400)
+        return RedirectResponse(f"/skript?{urlencode({'s': sid, 'ok': 'standart'})}", status_code=303)
+
+    @app.post("/skript/qoidalar")
+    async def qoidalar_post(request: Request):
+        sess = joriy(request)
+        from sunop import skript
+        forma = await request.form()
+        csrf_tekshir(sess, str(forma.get("csrf") or ""))
+        qoidalar, n = [], 0
+        while f"q_matn_{n}" in forma and n < skript.LIM_QOIDA + 10:
+            if not forma.get(f"q_ochir_{n}"):
+                qoidalar.append({"tur": str(forma.get(f"q_tur_{n}") or "shart"), "matn": str(forma.get(f"q_matn_{n}") or "")})
+            n += 1
+        d = _joriy_nusxa()
+        d["qoidalar"] = qoidalar
+        ok, xato, _ = await run_in_threadpool(_skript_saqla, request, sess, d, " · qoidalar")
+        if not ok:
+            return _senariy_sahifa(request, "qoidalar", xatolar=xato, status=400, qoida_qoralama=qoidalar)
+        return RedirectResponse("/skript?s=qoidalar&ok=saqlandi", status_code=303)
+
+    @app.post("/skript/ai")
+    async def skript_ai(request: Request, s: Annotated[str, Form()] = "", csrf: Annotated[str, Form()] = ""):
+        sess = joriy(request)
+        csrf_tekshir(sess, csrf)
+        from sunop import senariy as SN, skript
+        sid = _sid(s)
+        if sid == "qoidalar":
+            raise _Xato(400, "Noto'g'ri senariy.")
+        if not app.state.ai_qulf.acquire(blocking=False):
+            return _senariy_sahifa(request, sid, xatolar=["AI hozir boshqa senariy ustida ishlayapti — bir daqiqadan "
+                                                          "keyin qayta bosing."], status=429)
+        try:
+            joriy_s = SN.joriy(skript.joriy().get("senariylar"), sid)
+            yangi, izoh = await run_in_threadpool(app.state.ai_yarat, sid, joriy_s)
+        except Exception as e:  # noqa: BLE001
+            log.warning("AI senariy yaratilmadi (%s): %r", sid, e)
+            return _senariy_sahifa(request, sid, status=502, xatolar=[
+                "AI javob bermadi yoki javobi yaroqsiz chiqdi. Birozdan keyin qayta urinib ko'ring."])
+        finally:
+            app.state.ai_qulf.release()
+        skript.taklif_saqla(sid, yangi, izoh, sess.user)
+        log.info("AI senariy taklifi tayyor (%s, %s): %s bosqich", sid, sess.user, len(yangi["qadamlar"]))
+        return RedirectResponse(f"/skript?{urlencode({'s': sid, 'ok': 'ai'})}", status_code=303)
+
+    @app.post("/skript/taklif")
+    def skript_taklif(request: Request, s: Annotated[str, Form()] = "", amal: Annotated[str, Form()] = "",
+                      csrf: Annotated[str, Form()] = ""):
+        sess = joriy(request)
+        csrf_tekshir(sess, csrf)
+        from sunop import skript
+        sid = _sid(s)
+        t = skript.taklif_ol(sid)
+        if t is None:
+            return RedirectResponse(f"/skript?{urlencode({'s': sid})}", status_code=303)
+        if amal == "qabul":
+            d = _joriy_nusxa()
+            d["senariylar"][sid] = t["senariy"]
+            ok, xato, _ = _skript_saqla(request, sess, d, f" · AI taklifi {sid}")
+            if not ok:
+                return _senariy_sahifa(request, sid, xatolar=xato, status=400)
+        skript.taklif_ochir(sid)
+        return RedirectResponse(f"/skript?{urlencode({'s': sid, 'ok': 'qabul' if amal == 'qabul' else 'rad'})}",
+                                status_code=303)
+
+    @app.get("/skript/docx")
+    def skript_docx(request: Request):
+        joriy(request)
+        from sunop import senariy as SN, skript
+        from .docx_yoz import senariylar_docx
+        saq = skript.joriy().get("senariylar") or {}
+        royxat = [(nom, SN.joriy(saq, i), i in saq) for i, nom, _, _ in SN.SENARIYLAR]
+        b = senariylar_docx(royxat, hozir().strftime("%Y-%m-%d %H:%M"))
+        nom = f"biolife_skript_{hozir():%Y%m%d}.docx"
+        return Response(b, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        headers={"Content-Disposition": f'attachment; filename="{nom}"'})
+
+    # mutaxassis rejimi: promptning inglizcha bo'limlari (oldingi "Skript" sahifasi)
     def _skript_sahifa(request: Request, *, status: int = 200, xatolar=(), ok: str = "", qoralama: dict | None = None):
         from sunop import prompts, skript
         saqlangan = skript.joriy()
@@ -778,43 +1077,23 @@ def create_app(sozlama: Sozlama | None = None, *, w1: bool = True) -> FastAPI:
                              "ozgargan": i in (saqlangan.get("bolimlar") or {}),
                              "qoralama_ozgargan": matn.strip() != std[i].strip()})
         qoidalar = list(manba.get("qoidalar") or [])
-        try:
-            _, hajm = prompts.hajm_tekshir(saqlangan)
-        except Exception as e:  # noqa: BLE001 — sahifa baribir ochilsin
-            log.warning("skript hajmi o'lchanmadi: %s", e)
-            hajm = {}
-        return render(request, "skript.html", status=status, bolim="/skript", sarlavha="Bot skripti",
+        return render(request, "skript_prompt.html", status=status, bolim="/skript", sarlavha="Prompt (mutaxassis)",
                       bolimlar=bolimlar, qoidalar=qoidalar, bosh_qator=3, meta=saqlangan.get("_meta") or {},
-                      hajm=hajm, xatolar=list(xatolar), ok=ok, lim_qoida=skript.LIM_QOIDA,
+                      hajm=_skript_hajm(saqlangan), xatolar=list(xatolar), ok=ok, lim_qoida=skript.LIM_QOIDA,
                       lim_qoida_matn=skript.LIM_QOIDA_MATN, lim_bolim=skript.LIM_BOLIM)
 
-    @app.get("/skript")
-    def skript_get(request: Request, ok: str = ""):
+    @app.get("/skript/prompt")
+    def skript_prompt_get(request: Request, ok: str = ""):
         joriy(request)
         return _skript_sahifa(request, ok=ok if ok in ("saqlandi", "qaytarildi") else "")
 
-    def _skript_saqla(request: Request, sess: auth.Sessiya, d: dict, izoh: str = ""):
-        """Tekshiradi (matn + prompt hajmi), saqlaydi. (ok, xatolar)."""
-        from sunop import prompts, skript
-        std = prompts.standart_bolimlar()
-        toza, xato = skript.tekshir(d, std)
-        if not xato:
-            xato, _ = prompts.hajm_tekshir(toza)
-        if xato:
-            return False, xato, toza
-        ok, xato = skript.saqla(toza, f"{sess.user} ({ip_of(request)}){izoh}", std)
-        if ok:
-            log.info("bot skripti saqlandi (%s): o'zgargan bo'limlar %s, qoidalar %s%s", sess.user,
-                     sorted(toza["bolimlar"]), len(toza["qoidalar"]), izoh)
-        return ok, xato, toza
-
-    @app.post("/skript")
-    async def skript_post(request: Request):
+    @app.post("/skript/prompt")
+    async def skript_prompt_post(request: Request):
         sess = joriy(request)
         from sunop import skript
         forma = await request.form()
         csrf_tekshir(sess, str(forma.get("csrf") or ""))
-        d = {"bolimlar": {}, "qoidalar": []}
+        d = {"bolimlar": {}, "qoidalar": [], "senariylar": _joriy_nusxa()["senariylar"]}
         for i in skript.IDLAR:
             if forma.get(f"std_{i}"):
                 continue                                         # "standartga qaytarish" belgilangan
@@ -829,25 +1108,27 @@ def create_app(sozlama: Sozlama | None = None, *, w1: bool = True) -> FastAPI:
         if not ok:
             qoralama = {"bolimlar": {**{k: v for k, v in d["bolimlar"].items() if v.strip()}}, "qoidalar": d["qoidalar"]}
             return _skript_sahifa(request, status=400, xatolar=xato, qoralama=qoralama)
-        return RedirectResponse("/skript?ok=saqlandi", status_code=303)
+        return RedirectResponse("/skript/prompt?ok=saqlandi", status_code=303)
 
     @app.get("/skript/korish")
     def skript_korish(request: Request, y: str = "in"):
         joriy(request)
         from sunop import personas, prompts
-        y = "out" if y == "out" else "in"
-        p = prompts.build_prompt(personas.ALL[0], y, "998901234567",
-                                 {"ism": "Aziz", "manba": "instagram", "sorov": "suv"} if y == "out" else None)
+        y = y if y in ("in", "out", "qayta", "kompaniya") else "in"
+        lead = {"out": {"ism": "Aziz", "manba": "instagram", "sorov": "suv"},
+                "qayta": {"ism": "Aziz", "manba": "qayta", "manzil": "Chilonzor 19-kvartal"},
+                "kompaniya": {"manba": "kompaniya", "kompaniya": "Alfa MChJ", "sorov": "IT kompaniyalar"}}.get(y)
+        p = prompts.build_prompt(personas.ALL[0], "in" if y == "in" else "out", "998901234567", lead)
         return render(request, "skript_korish.html", bolim="/skript", sarlavha="Botga boradigan matn", y=y, matn=p,
                       uzunlik=len(p))
 
     @app.get("/skript/tarix")
     def skript_tarix(request: Request):
         joriy(request)
-        from sunop import skript
+        from sunop import senariy as SN, skript
         nomlar = {i: nom for i, nom, _ in skript.BOLIMLAR}
         return render(request, "skript_tarix.html", bolim="/skript", sarlavha="Skript tarixi",
-                      rows=skript.tarix(60), nomlar=nomlar)
+                      rows=skript.tarix(60), nomlar=nomlar, snomlar=SN.NOMI)
 
     @app.post("/skript/qaytar")
     def skript_qaytar(request: Request, nom: Annotated[str, Form()] = "", csrf: Annotated[str, Form()] = ""):
@@ -876,7 +1157,9 @@ def create_app(sozlama: Sozlama | None = None, *, w1: bool = True) -> FastAPI:
         asos = _tashqi_asos(request)
         return render(request, "claude.html", bolim="/claude", sarlavha="Claude'ga ulash",
                       manzil=f"{asos}/mcp/{k}" if asos else f"/mcp/{k}", asos=asos, yangi=yangi,
-                      asboblar=[(n, d) for n, d, _, _ in mcp.ASBOBLAR])
+                      asboblar=[(n, d) for n, d, _, _ in mcp.ASBOBLAR], holat=app.state.mcp_holat,
+                      tailnet=".ts.net" in asos,
+                      misollar=MCP_MISOLLAR)
 
     @app.get("/claude")
     def claude_get(request: Request):
@@ -912,6 +1195,9 @@ def create_app(sozlama: Sozlama | None = None, *, w1: bool = True) -> FastAPI:
         if m is None:
             return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "JSON o'qilmadi"}},
                                 status_code=400)
+
+        app.state.mcp_holat = {"oxirgi": hozir().strftime("%Y-%m-%d %H:%M"), "ip": ip_of(request),
+                               "soni": app.state.mcp_holat.get("soni", 0) + 1}
 
         def ishla():
             if isinstance(m, list):

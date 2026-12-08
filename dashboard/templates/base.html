@@ -1,26 +1,39 @@
 <!doctype html>
+{% from "_ikon.html" import ikon with context %}
 <html lang="uz">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin">
 <title>{{ sarlavha or "Dashboard" }} · Biolife — AI operator</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" type="image/png" href="/static/biolife-logo.png?v={{ V }}">
+<link rel="stylesheet" href="/static/style.css?v={{ V }}">
+<script src="/static/app.js?v={{ V }}" defer></script>
 </head>
-<body>
+<body{% if user %} class="ilova"{% endif %}>
 {% if user %}
-<header class="top">
-  <a class="brand" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="tomchi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fd8ff"/><stop offset="1" stop-color="#14b8b0"/></linearGradient></defs><path d="M12 2.5c3.6 4.4 6.5 8 6.5 11.4A6.5 6.5 0 0 1 5.5 13.9C5.5 10.5 8.4 6.9 12 2.5z" fill="url(#tomchi)"/><path d="M9 14.5a3 3 0 0 0 3 3" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".85"/></svg>Biolife <span>AI operator</span></a>
+<aside class="yon">
+  <a class="logo" href="/">
+    <img src="/static/biolife-logo.png?v={{ V }}" alt="Biolife" width="46" height="46">
+    <span><b>Biolife</b><small>AI operator · Gulnoza</small></span>
+  </a>
   <nav>
-  {% for href, nom in MENYU %}
-    <a href="{{ href }}"{% if bolim == href %} class="faol"{% endif %}>{{ nom }}</a>
+  {% for guruh, bandlar in MENYU_GURUH %}
+    <span class="guruh">{{ guruh }}</span>
+    {% for href, nom, b in bandlar %}
+    <a href="{{ href }}"{% if bolim == href %} class="faol"{% endif %}>{{ ikon(b) }}<span>{{ nom }}</span></a>
+    {% endfor %}
   {% endfor %}
   </nav>
-  <form method="post" action="/chiqish" class="chiqish">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button type="submit">Chiqish ({{ user }})</button>
-  </form>
-</header>
+  <div class="yon-past">
+    <span class="avatar">{{ user[:1] | upper }}</span>
+    <span class="foydalanuvchi">{{ user }}<small>administrator</small></span>
+    <form method="post" action="/chiqish" class="chiqish">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit" title="Chiqish ({{ user }})" aria-label="Chiqish">{{ ikon("chiqish") }}</button>
+    </form>
+  </div>
+</aside>
 {% endif %}
 <main>
 {% block content %}{% endblock %}

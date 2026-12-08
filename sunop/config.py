@@ -334,7 +334,7 @@ DIALER_PARALLEL = _i("DIALER_PARALLEL", "1")                # BIOLIFE: bir vaqtd
 # BIOLIFE: kompaniyalar ro'yxati boti (@Biolifeled_bot): Excel qabul, soha tanlash, kechki hisobot
 LEDBOT_TOKEN = _s("LEDBOT_TOKEN")
 LEDBOT_CHATS = _s("LEDBOT_CHATS")                           # ruxsat etilgan chat ID'lar (vergul bilan)
-LED_KUNLIK = _i("LED_KUNLIK", "150")                        # kuniga navbatga qo'yiladigan kompaniyalar
+LED_KUNLIK = _i("LED_KUNLIK", "0")                          # kuniga navbatga qo'yiladigan kompaniyalar; 0 — cheklovsiz (egasi 12-08)
 LED_NAVBAT_SOAT = _s("LED_NAVBAT_SOAT", "07:45")            # ertalab shu vaqtda tanlangan sohadan navbat
 LED_HISOBOT_SOAT = _s("LED_HISOBOT_SOAT", "20:15")          # kechki hisobot
 # BIOLIFE: utel'da 998{raqam9} BOSHQA abonentga tushgan (POYDEVOR 2.9) — standart 9 raqam

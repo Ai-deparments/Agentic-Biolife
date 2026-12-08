@@ -219,8 +219,10 @@ def navbatga(soha: str = "", limit: int = LED_KUNLIK, path: str | None = None) -
     if soha:
         q += " AND soha=?"
         args.append(soha)
-    q += " ORDER BY id LIMIT ?"
-    args.append(max(0, int(limit)))
+    q += " ORDER BY id"
+    if int(limit or 0) > 0:                                 # 0 — cheklovsiz: sohadagi hamma yangi kompaniya
+        q += " LIMIT ?"
+        args.append(int(limit))
     with jurnal.connect(path) as con:
         rows = con.execute(q, args).fetchall()
     navbat, otkazildi = 0, 0

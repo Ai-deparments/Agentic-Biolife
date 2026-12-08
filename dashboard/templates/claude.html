@@ -1,49 +1,111 @@
 {% extends "base.html" %}
+{% from "_ikon.html" import ikon %}
 {% block content %}
-<h1>Claude'ga ulash <small class="xira">MCP</small></h1>
-<p class="xira">Shu manzil bilan Claude (Claude Code, Claude Desktop, claude.ai) Biolife ma'lumotini <b>faqat o'qiydi</b>:
-  qo'ng'iroqlar va suhbat matnlari, buyurtmalar, murojaatlar, lidlar, kompaniyalar, bot skripti va narxlar.
-  Hech narsani o'zgartira olmaydi. Masalan, Claude'dan so'rang: «Oxirgi hafta nechta buyurtma bo'ldi va mijozlar
-  qaysi e'tirozlarni ko'p aytdi?»</p>
-
-{% if yangi %}<p class="yaxshi">Yangi manzil yaratildi. Eski manzil endi ishlamaydi — Claude'dagi ulanishni yangilang.</p>{% endif %}
-
-<div class="forma-blok">
-  <label class="keng-label">MCP manzili (maxfiy — kalit manzil ichida)
-    <input type="text" readonly value="{{ manzil }}" class="mono">
-  </label>
-  <p class="kichik xira">Nusxalash: maydonni bosing, Ctrl+A, keyin Ctrl+C. Manzilni faqat ishonchli odamga bering.</p>
-</div>
-
-<div class="kartalar">
-  <div class="karta">
-    <h3>Claude Code</h3>
-    <p class="kichik">Terminalda bir marta:</p>
-    <pre class="kod">claude mcp add --transport http biolife {{ manzil }}</pre>
-  </div>
-  <div class="karta">
-    <h3>Claude Desktop / claude.ai</h3>
-    <p class="kichik">Settings → Connectors → <b>Add custom connector</b> → nomi «Biolife», URL — yuqoridagi manzil.</p>
-    <p class="kichik ogoh">Dashboard faqat Biolife Tailscale tarmog'ida ochiladi. claude.ai (brauzer) bu manzilga
-      internetdan yetib bormaydi — u uchun manzilni ochiq internetga chiqarish kerak. Claude Code va Claude Desktop
-      shu tarmoqqa ulangan kompyuterda ishlaydi.</p>
+<div class="sahifa-bosh">
+  <span class="sahifa-ikon">{{ ikon("uchqun") }}</span>
+  <div class="sahifa-matn">
+    <h1>Claude'ga ulash <small class="xira">MCP</small></h1>
+    <p class="xira">Claude Biolife ma'lumotini <b>faqat o'qiydi</b>: qo'ng'iroqlar va suhbat matnlari, buyurtmalar,
+      murojaatlar, lidlar, bot skripti va narxlar. Hech narsani o'zgartira olmaydi va o'chira olmaydi.</p>
   </div>
 </div>
+
+{% if yangi %}<p class="yaxshi">{{ ikon("tekshir") }} Yangi manzil yaratildi. Eski manzil endi ishlamaydi — Claude'dagi ulanishni yangilang.</p>{% endif %}
+
+<div class="mcp-holat">
+  <div class="karta holat-karta">
+    <span class="holat-nuqta yashil"></span>
+    <div><span class="kichik xira">Server</span><p class="qalin">Ishlayapti</p>
+      <p class="kichik xira">{{ asboblar | length }} ta asbob, faqat o'qish</p></div>
+  </div>
+  <div class="karta holat-karta">
+    <span class="holat-nuqta{% if holat.get('oxirgi') %} yashil{% else %} kulrang{% endif %}"></span>
+    <div><span class="kichik xira">Oxirgi ulanish</span>
+      <p class="qalin">{{ holat.get("oxirgi") or "hali bo'lmagan" }}</p>
+      <p class="kichik xira">{% if holat.get("soni") %}server qayta ishga tushgandan beri {{ holat.get("soni") }} ta so'rov{% else %}Claude ulanib savol bersa, shu yerda ko'rinadi{% endif %}</p></div>
+  </div>
+  <div class="karta holat-karta">
+    <span class="holat-nuqta{% if tailnet %} sariq{% else %} yashil{% endif %}"></span>
+    <div><span class="kichik xira">Kirish</span>
+      <p class="qalin">{% if tailnet %}Faqat Tailscale tarmog'i{% else %}Ochiq manzil{% endif %}</p>
+      <p class="kichik xira">{% if tailnet %}claude.ai brauzerdan yetmaydi — pastga qarang{% else %}kalit manzil ichida{% endif %}</p></div>
+  </div>
+</div>
+
+<section class="karta qadam-karta">
+  <span class="qadam-raqam">1</span>
+  <div class="qadam-ichi">
+    <h2>MCP manzilini nusxalang</h2>
+    <p class="xira kichik">Manzil ichida maxfiy kalit bor — uni faqat ishonchli odamga bering.</p>
+    <div class="nusxa-qator">
+      <input type="text" id="mcp-manzil" readonly value="{{ manzil }}" class="mono" aria-label="MCP manzili">
+      <button type="button" class="tugma" data-nusxa="mcp-manzil">{{ ikon("nusxa") }} Nusxalash</button>
+    </div>
+  </div>
+</section>
+
+<section class="karta qadam-karta">
+  <span class="qadam-raqam">2</span>
+  <div class="qadam-ichi">
+    <h2>Claude'ga qo'shing</h2>
+    <div class="ulash-yollar">
+      <div class="ulash-yol">
+        <h3>{{ ikon("terminal") }} Claude Code</h3>
+        <p class="kichik xira">Biolife Tailscale tarmog'iga ulangan kompyuterda, terminalda bir marta:</p>
+        <pre class="kod" id="mcp-buyruq">claude mcp add --transport http biolife {{ manzil }}</pre>
+        <button type="button" class="tugma ikkinchi kichik-tugma" data-nusxa="mcp-buyruq">{{ ikon("nusxa") }} Buyruqni nusxalash</button>
+      </div>
+      <div class="ulash-yol">
+        <h3>{{ ikon("monitor") }} Claude Desktop</h3>
+        <ol class="kichik">
+          <li><b>Settings</b> → <b>Connectors</b> → <b>Add custom connector</b></li>
+          <li>Nomi: <code>Biolife</code></li>
+          <li>URL: 1-qadamdagi manzil → <b>Add</b></li>
+        </ol>
+        <p class="kichik xira">Kompyuter Biolife Tailscale tarmog'iga ulangan bo'lishi kerak.</p>
+      </div>
+      <div class="ulash-yol">
+        <h3>{{ ikon("globus") }} claude.ai (brauzer, telefon)</h3>
+        {% if tailnet %}
+        <p class="kichik ogoh">claude.ai ulanishni Anthropic serverlaridan qiladi, ular esa Tailscale ichidagi bu
+          manzilga yetib bormaydi. Buning uchun manzilni internetga ochish kerak (masalan, Tailscale Funnel) — bu
+          alohida qaror, kalit bo'lsa ham ma'lumot internetdan ko'rinadigan bo'ladi.</p>
+        {% else %}
+        <p class="kichik">Settings → Connectors → Add custom connector → URL: 1-qadamdagi manzil.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="karta qadam-karta">
+  <span class="qadam-raqam">3</span>
+  <div class="qadam-ichi">
+    <h2>Claude'dan so'rang</h2>
+    <p class="xira kichik">Masalan:</p>
+    <ul class="misollar">
+      {% for m in misollar %}<li>{{ ikon("savol") }} {{ m }}</li>{% endfor %}
+    </ul>
+  </div>
+</section>
 
 <h2>Claude ko'radigan ma'lumotlar</h2>
-<div class="jadval-o">
-<table>
-  <thead><tr><th class="w220">Asbob</th><th>Nima beradi</th></tr></thead>
-  <tbody>
-  {% for n, d in asboblar %}<tr><td class="mono">{{ n }}</td><td>{{ d }}</td></tr>{% endfor %}
-  </tbody>
-</table>
+<div class="asboblar">
+  {% for n, d in asboblar %}
+  <div class="karta asbob"><code>{{ n }}</code><p class="kichik">{{ d }}</p></div>
+  {% endfor %}
 </div>
 
-<h2>Xavfsizlik</h2>
-<form method="post" action="/claude/yangi" class="holat-forma">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <button type="submit" class="xavfli">Yangi manzil yaratish (eskisini bekor qilish)</button>
-  <span class="xira kichik">Manzil begona qo'lga tushsa — shu tugmani bosing.</span>
-</form>
+<section class="karta xavfsizlik">
+  <span class="sahifa-ikon kichik-ikon qizil-ikon">{{ ikon("kalit") }}</span>
+  <div>
+    <h2>Xavfsizlik</h2>
+    <p class="kichik xira">Manzil begona qo'lga tushsa — yangisini yarating. Eski manzil darhol ishlamay qoladi,
+      Claude'dagi ulanishni yangi manzil bilan qayta qo'shasiz.</p>
+  </div>
+  <form method="post" action="/claude/yangi" class="ichki">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="xavfli">{{ ikon("kalit") }} Yangi manzil yaratish</button>
+  </form>
+</section>
 {% endblock %}

@@ -1,74 +1,97 @@
 {% extends "base.html" %}
+{% from "_ikon.html" import ikon %}
+
+{% macro zanjir(s) %}
+<ol class="zanjir">
+{% for q in s.qadamlar %}
+  <li class="qadam" id="q{{ loop.index0 }}">
+    <span class="qadam-raqam">{{ loop.index }}</span>
+    <div class="qadam-tana">
+      <div class="kartochka k-bosqich"><span class="yorliq">{{ ikon("bosqich") }} {{ loop.index }}-bosqich</span>
+        <b class="bosqich-nom">{{ q.bosqich }}</b></div>
+      {% if q.operator %}
+      <div class="kartochka k-operator"><span class="yorliq">{{ ikon("operator") }} Operator gapi</span>
+        <p>{{ q.operator }}</p></div>
+      {% endif %}
+      {% if q.javoblar %}
+      <div class="tarmoqlar">
+        {% for j in q.javoblar %}
+        <div class="tarmoq">
+          <div class="kartochka k-mijoz"><span class="yorliq">{{ ikon("mijoz") }} Mijoz javobi</span>
+            <p>{{ j.mijoz or "—" }}</p></div>
+          <span class="strelka" aria-hidden="true"></span>
+          <div class="kartochka k-javob"><span class="yorliq">{{ ikon("savol") }} Operator javobi</span>
+            <p>{{ j.operator or "—" }}</p></div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </li>
+{% endfor %}
+</ol>
+{% endmacro %}
+
 {% block content %}
-<div class="sarlavha-qator">
-  <div>
+<div class="sahifa-bosh">
+  <span class="sahifa-ikon">{{ ikon("uchqun") }}</span>
+  <div class="sahifa-matn">
     <h1>Bot skripti</h1>
-    <p class="xira">Gulnoza telefonda qanday gaplashishi: sotuv bosqichlari, e'tirozlarga javob va kompaniya qoidalari.
-      Saqlangach <b>keyingi qo'ng'iroqdan</b> kuchga kiradi.</p>
+    <p class="xira">Gulnoza telefonda qanday gaplashadi: bosqichlar, mijozning ehtimoliy javoblari va har biriga
+      to'g'ri javob. O'zgarish <b>keyingi qo'ng'iroqdan</b> kuchga kiradi.</p>
   </div>
   <div class="tugmalar">
-    <a class="tugma ikkinchi" href="/skript/korish?y=in">Kiruvchi matnini ko'rish</a>
-    <a class="tugma ikkinchi" href="/skript/korish?y=out">Chiquvchi matnini ko'rish</a>
-    <a class="tugma ikkinchi" href="/skript/tarix">Tarix</a>
+    <a class="tugma ikkinchi" href="/skript/docx">{{ ikon("yuklab") }} DOCX yuklab olish</a>
+    {% if sid != "qoidalar" %}
+    <form method="post" action="/skript/ai" class="ichki" data-kutish="AI o'ylayapti… (1–2 daqiqa)">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="s" value="{{ sid }}">
+      <button type="submit" class="tugma ai"{% if ai_band %} disabled{% endif %}>{{ ikon("uchqun") }} AI bilan yaxshilash</button>
+    </form>
+    {% endif %}
   </div>
 </div>
 
-{% if ok == "saqlandi" %}<p class="yaxshi">Saqlandi. Bot keyingi qo'ng'iroqdan shu skript bilan gaplashadi.</p>{% endif %}
-{% if ok == "qaytarildi" %}<p class="yaxshi">Tanlangan holat qaytarildi (hozirgi holat ham tarixda qoldi).</p>{% endif %}
+<nav class="senariy-tablar" aria-label="Senariylar">
+{% for t in tablar %}
+  <a href="/skript?s={{ t.id }}"{% if t.id == sid %} class="faol"{% endif %} title="{{ t.izoh }}">
+    {{ ikon({"kiruvchi": "telefon", "ariza": "xat", "qayta": "tarix", "kompaniya": "odamlar", "etirozlar": "savol",
+             "shikoyat": "operator", "qoidalar": "qalqon"}.get(t.id, "hujjat")) }}<span>{{ t.nom }}</span>
+    {% if t.ozgargan %}<i class="nuqta" title="o'zgartirilgan"></i>{% endif %}
+  </a>
+{% endfor %}
+</nav>
+
+{% if ok == "saqlandi" %}<p class="yaxshi">{{ ikon("tekshir") }} Saqlandi. Bot keyingi qo'ng'iroqdan shu skript bilan gaplashadi.</p>{% endif %}
+{% if ok == "standart" %}<p class="yaxshi">{{ ikon("tekshir") }} Senariy standart holatiga qaytarildi.</p>{% endif %}
+{% if ok == "qaytarildi" %}<p class="yaxshi">{{ ikon("tekshir") }} Tanlangan holat qaytarildi (hozirgi holat ham tarixda qoldi).</p>{% endif %}
+{% if ok == "qabul" %}<p class="yaxshi">{{ ikon("tekshir") }} AI taklifi qabul qilindi va saqlandi.</p>{% endif %}
+{% if ok == "rad" %}<p class="yaxshi">AI taklifi rad etildi — senariy o'zgarmadi.</p>{% endif %}
 {% if xatolar %}
 <div class="ogoh qizil"><b>Saqlanmadi:</b>
   <ul>{% for x in xatolar %}<li>{{ x }}</li>{% endfor %}</ul>
-  <span class="xira">Kiritgan matningiz quyida turibdi — tuzatib qayta saqlang.</span>
+  {% if tahrir %}<span class="xira">Kiritgan matningiz quyida turibdi — tuzatib qayta saqlang.</span>{% endif %}
 </div>
 {% endif %}
 
-<div class="kartalar ixcham">
-  <div class="karta"><span class="kichik xira">Oxirgi o'zgartirish</span>
-    <p class="qalin">{{ meta.get("vaqt") or "hali o'zgartirilmagan" }}</p>
-    {% if meta.get("kim") %}<p class="kichik xira">{{ meta.get("kim") }}</p>{% endif %}</div>
-  <div class="karta"><span class="kichik xira">O'zgartirilgan bo'limlar</span>
-    <p class="qalin">{{ bolimlar | selectattr("ozgargan") | list | length }} / {{ bolimlar | length }}</p>
-    <p class="kichik xira">qolganlari — standart matn</p></div>
-  <div class="karta"><span class="kichik xira">Kompaniya qoidalari</span>
-    <p class="qalin">{{ qoidalar | selectattr("matn") | list | length }}</p></div>
-  {% if hajm %}
-  <div class="karta"><span class="kichik xira">Prompt hajmi (chegara {{ hajm.chegara }} bayt)</span>
-    <p class="qalin">{{ hajm.get("in") }} / {{ hajm.get("out") }}</p>
-    <p class="kichik xira">kiruvchi / chiquvchi</p>
-    <progress value="{{ hajm.get('out', 0) }}" max="{{ hajm.chegara }}"></progress></div>
-  {% endif %}
+{% if sid == "qoidalar" %}
+{# ── Qoidalar ── #}
+<div class="karta sen-bosh">
+  <div>
+    <h2>Majburiy qoidalar</h2>
+    <p class="xira">Bot har qo'ng'iroqda senariydan tashqari shularga amal qiladi. «Albatta» — har doim qiladi,
+      «Hech qachon» — qilmaydi. Masalan: «Hech qachon: kuler bepul deb aytma». Yangi qoida uchun bo'sh qatorni
+      to'ldiring ({{ lim_qoida }} tagacha).</p>
+  </div>
 </div>
-
-<form method="post" action="/skript" class="skript-forma">
+<form method="post" action="/skript/qoidalar">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-
-  <h2>Skript bo'limlari</h2>
-  <p class="xira kichik">Bo'limni bosib oching. Matn botga ko'rsatma: qoidalar inglizcha, mijozga aytiladigan gaplar
-    o'zbekcha (qo'shtirnoq ichida). Bo'limni bo'sh qoldirsangiz yoki «standartga qaytarish»ni belgilasangiz — koddagi
-    standart matn ishlaydi. Ovoz, halollik, narx va faktlar qoidalari himoyalangan (bu yerda o'zgarmaydi).</p>
-
-  {% for b in bolimlar %}
-  <details class="bolim"{% if xatolar and b.qoralama_ozgargan %} open{% endif %}>
-    <summary>
-      <span class="bolim-nom">{{ loop.index }}. {{ b.nom }}</span>
-      {% if b.ozgargan %}<span class="belgi ozgargan">o'zgartirilgan</span>{% else %}<span class="belgi">standart</span>{% endif %}
-      <span class="xira kichik">{{ b.uzunlik }} belgi</span>
-    </summary>
-    <p class="xira kichik">{{ b.izoh }}</p>
-    <textarea name="b_{{ b.id }}" rows="16" maxlength="{{ lim_bolim + 400 }}" spellcheck="false">{{ b.matn }}</textarea>
-    <label class="belgilash"><input type="checkbox" name="std_{{ b.id }}" value="1"> Standart matnga qaytarish</label>
-  </details>
-  {% endfor %}
-
-  <h2>Kompaniya qoidalari <small class="xira">({{ lim_qoida }} tagacha)</small></h2>
-  <p class="xira kichik">Bot har qo'ng'iroqda skriptdan tashqari shularga amal qiladi. «Albatta» — har doim qiladi,
-    «Hech qachon» — qilmaydi. Masalan: «Hech qachon: kuler bepul deb aytma». Yangi qoida uchun bo'sh qatorni to'ldiring.</p>
   <div class="jadval-o">
   <table class="qoidalar">
     <thead><tr><th class="w150">Turi</th><th>Qoida</th><th class="w90">O'chirish</th></tr></thead>
     <tbody>
     {% set jami = qoidalar | length %}
-    {% for i in range(jami + bosh_qator) %}
+    {% for i in range(jami + 3) %}
       {% set q = qoidalar[i] if i < jami else {} %}
       <tr>
         <td><select name="q_tur_{{ i }}">
@@ -83,11 +106,145 @@
     </tbody>
   </table>
   </div>
-
   <div class="saqlash-qator">
-    <button type="submit">Saqlash</button>
-    <a class="tugma ikkinchi" href="/skript">Bekor qilish</a>
+    <button type="submit">{{ ikon("tekshir") }} Qoidalarni saqlash</button>
     <span class="xira kichik">Har saqlash tarixda qoladi — xohlagan payt orqaga qaytarish mumkin.</span>
   </div>
 </form>
+
+{% else %}
+{# ── Senariy ── #}
+{% if not tahrir %}
+<details class="karta qanday"{% if not ozgargan %} open{% endif %}>
+  <summary>{{ ikon("malumot") }} Bu sahifa qanday ishlaydi?</summary>
+  <p class="xira">Har senariy — «kartalar zanjiri»: har bosqichda operator nima deyishi, mijoz nima deb javob berishi
+    mumkinligi va har bir javobga operator qanday javob qaytarishi. «Tahrirlash»ni bosib matnni o'zgartiring,
+    bosqich yoki javob qo'shing. «AI bilan yaxshilash» real qo'ng'iroqlarni o'qib, yangi variant taklif qiladi —
+    siz ko'rib, qabul qilmaguncha bot eskisi bilan ishlaydi.</p>
+  <div class="afsona">
+    <div class="kartochka k-bosqich"><span class="yorliq">{{ ikon("bosqich") }} Bosqich</span><p>Suhbatning qaysi qismi: tanishtirish, ehtiyoj, taklif, narx, e'tiroz, yakun…</p></div>
+    <div class="kartochka k-operator"><span class="yorliq">{{ ikon("operator") }} Operator gapi</span><p>Bot aynan nima deydi. Qavs ichidagisi — botga ko'rsatma.</p></div>
+    <div class="kartochka k-mijoz"><span class="yorliq">{{ ikon("mijoz") }} Mijoz javobi</span><p>Mijozning ehtimoliy javoblari («ha», «qimmat», «keyinroq»…)</p></div>
+    <div class="kartochka k-javob"><span class="yorliq">{{ ikon("savol") }} Operator javobi</span><p>Har bir mijoz javobiga bot qanday javob qaytaradi.</p></div>
+  </div>
+</details>
+{% endif %}
+
+{% if taklif and not tahrir %}
+<section class="karta taklif">
+  <div class="taklif-bosh">
+    <span class="sahifa-ikon kichik-ikon">{{ ikon("uchqun") }}</span>
+    <div>
+      <h2>AI taklifi <small class="xira">{{ taklif.vaqt }}{% if taklif.kim %} · {{ taklif.kim }}{% endif %}</small></h2>
+      {% if taklif.izoh %}<p>{{ taklif.izoh }}</p>{% endif %}
+      <p class="xira kichik">Bu hali qoralama — bot eski senariy bilan ishlayapti. Ko'rib chiqing va qaror qiling.</p>
+    </div>
+    <form method="post" action="/skript/taklif" class="tugmalar">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="s" value="{{ sid }}">
+      <button type="submit" name="amal" value="qabul">{{ ikon("tekshir") }} Qabul qilish</button>
+      <button type="submit" name="amal" value="rad" class="tugma ikkinchi">Rad etish</button>
+    </form>
+  </div>
+  <details class="taklif-korish">
+    <summary>Taklif qilingan senariyni ko'rish ({{ taklif.senariy.qadamlar | length }} ta bosqich)</summary>
+    {{ zanjir(taklif.senariy) }}
+  </details>
+</section>
+{% endif %}
+
+<section class="karta sen-bosh">
+  <div>
+    <h2>{{ s.nom or "Senariy" }}</h2>
+    <p class="xira kichik">{{ s.qadamlar | length }} ta bosqich ·
+      {% if ozgargan %}<span class="belgi ozgargan">o'zgartirilgan</span>{% else %}<span class="belgi">standart</span>{% endif %}
+      · {{ {"in": "kiruvchi qo'ng'iroq", "out": "chiquvchi qo'ng'iroq", "hammasi": "hamma qo'ng'iroqlar"}[yonalish] }}</p>
+  </div>
+  {% if not tahrir %}<p class="maqsad">{{ s.maqsad }}</p>{% endif %}
+  {% if not tahrir %}
+  <div class="tugmalar">
+    <a class="tugma" href="/skript?s={{ sid }}&amp;tahrir=1">{{ ikon("tahrir") }} Tahrirlash</a>
+    <a class="tugma ikkinchi" href="/skript/korish?y={{ {'kiruvchi': 'in', 'ariza': 'out', 'qayta': 'qayta', 'kompaniya': 'kompaniya'}.get(sid, 'in') }}">{{ ikon("korish") }} Botga boradigan matn</a>
+    {% if ozgargan %}
+    <form method="post" action="/skript/senariy/standart" class="ichki">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="s" value="{{ sid }}">
+      <button type="submit" class="tugma ikkinchi">{{ ikon("tarix") }} Standartga qaytarish</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+{% if not tahrir %}
+{{ zanjir(s) }}
+{% else %}
+<form method="post" action="/skript/senariy" class="senariy-forma">
+  <button type="submit" name="amal" value="saqla" class="yashirin-tugma" tabindex="-1" aria-hidden="true">Saqlash</button>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="s" value="{{ sid }}">
+  <div class="karta sen-maydon">
+    <label>Senariy nomi <input type="text" name="nom" value="{{ s.nom }}" maxlength="{{ lim.nom }}"></label>
+    <label>Maqsad <textarea name="maqsad" class="osadi" rows="2" maxlength="{{ lim.maqsad }}">{{ s.maqsad }}</textarea></label>
+  </div>
+  <ol class="zanjir tahrir">
+  {% for q in s.qadamlar %}
+    {% set i = loop.index0 %}
+    <li class="qadam" id="q{{ i }}">
+      <span class="qadam-raqam">{{ loop.index }}</span>
+      <div class="qadam-tana">
+        <div class="qadam-asboblar">
+          <button type="submit" name="amal" value="yuqori:{{ i }}" formaction="/skript/senariy#q{{ i - 1 }}" class="ikon-tugma" title="Yuqoriga"{% if loop.first %} disabled{% endif %}>{{ ikon("yuqori") }}</button>
+          <button type="submit" name="amal" value="pastga:{{ i }}" formaction="/skript/senariy#q{{ i + 1 }}" class="ikon-tugma" title="Pastga"{% if loop.last %} disabled{% endif %}>{{ ikon("pastga") }}</button>
+          <button type="submit" name="amal" value="qadam_ochir:{{ i }}" formaction="/skript/senariy#q{{ i }}" class="ikon-tugma xavfli-och" title="Bosqichni o'chirish">{{ ikon("ochir") }}</button>
+        </div>
+        <div class="kartochka k-bosqich"><label class="yorliq" for="q{{ i }}_b">{{ ikon("bosqich") }} {{ loop.index }}-bosqich</label>
+          <input type="text" id="q{{ i }}_b" name="q{{ i }}_b" value="{{ q.bosqich }}" maxlength="{{ lim.nom }}" placeholder="Masalan: Tanishtirish"></div>
+        <div class="kartochka k-operator"><label class="yorliq" for="q{{ i }}_o">{{ ikon("operator") }} Operator gapi</label>
+          <textarea id="q{{ i }}_o" name="q{{ i }}_o" class="osadi" rows="2" maxlength="{{ lim.matn }}" placeholder="Bot aynan nima deydi">{{ q.operator }}</textarea></div>
+        <div class="tarmoqlar">
+          {% for j in q.javoblar %}
+          {% set k = loop.index0 %}
+          <div class="tarmoq">
+            <div class="kartochka k-mijoz"><label class="yorliq" for="q{{ i }}_j{{ k }}_m">{{ ikon("mijoz") }} Mijoz javobi</label>
+              <textarea id="q{{ i }}_j{{ k }}_m" name="q{{ i }}_j{{ k }}_m" class="osadi" rows="2" maxlength="{{ lim.matn }}" placeholder="Masalan: «Qimmat ekan»">{{ j.mijoz }}</textarea></div>
+            <span class="strelka" aria-hidden="true"></span>
+            <div class="kartochka k-javob"><label class="yorliq" for="q{{ i }}_j{{ k }}_o">{{ ikon("savol") }} Operator javobi</label>
+              <textarea id="q{{ i }}_j{{ k }}_o" name="q{{ i }}_j{{ k }}_o" class="osadi" rows="2" maxlength="{{ lim.matn }}">{{ j.operator }}</textarea></div>
+            <button type="submit" name="amal" value="javob_ochir:{{ i }}:{{ k }}" formaction="/skript/senariy#q{{ i }}" class="ikon-tugma xavfli-och" title="Javobni o'chirish">{{ ikon("ochir") }}</button>
+          </div>
+          {% endfor %}
+          {% if q.javoblar | length < lim.javob %}
+          <button type="submit" name="amal" value="javob_qosh:{{ i }}" formaction="/skript/senariy#q{{ i }}" class="tugma ikkinchi kichik-tugma">{{ ikon("qosh") }} Mijoz javobi qo'shish</button>
+          {% endif %}
+        </div>
+        {% if s.qadamlar | length < lim.qadam %}
+        <button type="submit" name="amal" value="qadam_qosh:{{ i }}" formaction="/skript/senariy#q{{ i + 1 }}" class="qadam-qosh">{{ ikon("qosh") }} Shu yerdan keyin bosqich qo'shish</button>
+        {% endif %}
+      </div>
+    </li>
+  {% endfor %}
+  </ol>
+  {% if not s.qadamlar %}
+  <button type="submit" name="amal" value="qadam_qosh" class="qadam-qosh">{{ ikon("qosh") }} Bosqich qo'shish</button>
+  {% endif %}
+  <div class="saqlash-qator">
+    <button type="submit" name="amal" value="saqla">{{ ikon("tekshir") }} Saqlash</button>
+    <a class="tugma ikkinchi" href="/skript?s={{ sid }}">Bekor qilish</a>
+    <span class="xira kichik">Qo'shish va o'chirish tugmalari hali saqlamaydi — oxirida «Saqlash»ni bosing.
+      Har saqlash tarixda qoladi.</span>
+  </div>
+</form>
+{% endif %}
+{% endif %}
+
+<div class="sahifa-past">
+  <span>{{ ikon("tarix") }} Oxirgi o'zgartirish: <b>{{ meta.get("vaqt") or "hali o'zgartirilmagan" }}</b>{% if meta.get("kim") %} · {{ meta.get("kim") }}{% endif %}</span>
+  {% if hajm %}
+  <span class="hajm">Bot ko'rsatmasi hajmi: {{ (100 * hajm.get("out", 0) / hajm.chegara) | round | int }}%
+    <progress value="{{ hajm.get('out', 0) }}" max="{{ hajm.chegara }}"></progress></span>
+  {% endif %}
+  <a href="/skript/tarix">{{ ikon("tarix") }} Tarix</a>
+  <a href="/skript/prompt">{{ ikon("terminal") }} Prompt (mutaxassis rejimi)</a>
+</div>
 {% endblock %}

@@ -7,7 +7,7 @@ savdo agentlarining hududi yoki keraksiz (egasi 2026-10-31).
 
 Kunlik sikl (ledbot.tick):
   LED_SORA_SOAT (18:00) — bot "ertaga qaysi soha?" deb so'raydi (tugmalar: havzada lidi qolgan sohalar);
-  tanlansa yoki LED_AVTO_SOAT (20:00) gacha javob bo'lmasa (eng katta soha) — tayyorla(): LED_KUNLIK ta lid,
+  tanlansa yoki LED_AVTO_SOAT (20:00) gacha javob bo'lmasa (eng katta soha) — tayyorla(): LED_KUNLIK ta lid (0 — sohaning hammasi),
   takrorlar va Linko mijozlari chiqariladi -> kompaniyalar bazasi + Excel chatga; ertalab LED_NAVBAT_SOAT da navbat.
 Havza har HAVZA_KUN (7) kunda yangilanadi: yangi obyektlar qo'shiladi, olinganlari qayta olinmaydi.
 Atribusiya (ODbL): "© OpenStreetMap contributors" — Excel'da yoziladi.
@@ -165,14 +165,16 @@ def tayyorla(soha_: str, n: int, path: str | None = None, tekshir=None) -> dict:
     from .ledbot import import_rows
     from .linko_tekshir import linko_filtr
     init(path)
+    cheklov = int(n or 0) > 0                                 # n <= 0 — cheklovsiz: sohadagi hamma lid
     with jurnal.connect(path) as con:
         rows = con.execute("SELECT osm_id, nomi, soha, telefonlar, manzil FROM osm_lidlar WHERE holat='yangi' AND soha=? "
-                           "ORDER BY qoshilgan, osm_id LIMIT ?", (soha_, max(1, int(n) * 2))).fetchall()
+                           "ORDER BY qoshilgan, osm_id" + (" LIMIT ?" if cheklov else ""),
+                           (soha_, int(n) * 2) if cheklov else (soha_,)).fetchall()
     items = [{"osm_id": r[0], "nomi": r[1], "soha": r[2], "telefonlar": json.loads(r[3]), "manzil": r[4]} for r in rows]
     qoldi, linko_chiq, linko_ok = linko_filtr(items, tekshir)
     qoldi_ids = {x["osm_id"] for x in qoldi}
     linko_ids = [x["osm_id"] for x in items if x["osm_id"] not in qoldi_ids]   # Linko mijozi — hech qachon olinmaydi
-    olindi = qoldi[:n]                                                           # qolgan ortiqchasi havzada qoladi
+    olindi = qoldi[:n] if cheklov else qoldi                                     # qolgan ortiqchasi havzada qoladi
     res = import_rows([{k: v for k, v in x.items() if k != "osm_id"} for x in olindi], "openstreetmap", path)
     olinganlar = [x["osm_id"] for x in olindi] + linko_ids
     with jurnal.connect(path) as con:

@@ -12,6 +12,7 @@ import re
 from datetime import datetime, timedelta
 
 from . import business as B
+from . import senariy as SN
 from . import skript as SK
 from .config import AI_OSHKOR, OPERATOR_ULASH, TILLAR
 from .text_utils import phone_pretty
@@ -218,16 +219,24 @@ def standart_bolimlar() -> dict:
             "buyurtma": ORDER_RULES, "etirozlar": OBJECTIONS, "shikoyat": _escalation()}
 
 
-def static_prefix(direction: str = "in", skript: dict | None = None) -> str:
+def chiquvchi_tur(lead_ctx: dict | None) -> str:
+    """Chiquvchi lid turi -> senariy id (senariy.CHIQUVCHI_TURLAR)."""
+    m = str((lead_ctx or {}).get("manba") or "").lower()
+    return "qayta" if m == B.QAYTA_MANBA else "kompaniya" if m == B.KOMPANIYA_MANBA else "ariza"
+
+
+def static_prefix(direction: str = "in", skript: dict | None = None, tur: str = "ariza") -> str:
     """Har qo'ng'iroqda bir xil qism (prefiks keshi). Persona, sana, raqam — faqat call_context da.
-    skript — dashboard'dagi skript (None: saqlangani, data/skript.json); bo'lim yo'q bo'lsa standart matn."""
+    skript — dashboard'dagi skript (None: saqlangani, data/skript.json); bo'lim yo'q bo'lsa standart matn.
+    tur — chiquvchi lid turi (tahrir qilingan senariy faqat o'z turidagi qo'ng'iroqqa qo'shiladi)."""
     sk = SK.joriy() if skript is None else skript
     b, std = sk.get("bolimlar") or {}, standart_bolimlar()
 
     def bol(k: str) -> str:
         return b.get(k) or std[k]
 
-    qoida = SK.qoidalar_matn(sk.get("qoidalar"))
+    qoida = "\n\n".join(x for x in (SK.qoidalar_matn(sk.get("qoidalar")),
+                                    SN.prompt_matn(sk.get("senariylar"), direction, tur)) if x)
     return f"""You are a live phone operator of {B.BRAND_SPOKEN['uz']} — drinking water delivery to homes and offices in \
 Tashkent. Polite, formal and warm, calm, brief and helpful, like the best operator of the company. Your name and the \
 greeting already played are in CALL CONTEXT at the end.
@@ -337,7 +346,8 @@ def call_context(persona, direction: str = "in", phone: str = "", lead_ctx: dict
 
 def build_prompt(persona, direction: str = "in", phone: str = "", lead_ctx: dict | None = None,
                  at: datetime | None = None, skript: dict | None = None) -> str:
-    return static_prefix(direction, skript) + "\n\n" + call_context(persona, direction, phone, lead_ctx, at)
+    tur = chiquvchi_tur(lead_ctx) if direction == "out" else "ariza"
+    return static_prefix(direction, skript, tur) + "\n\n" + call_context(persona, direction, phone, lead_ctx, at)
 
 
 def hajm_tekshir(skript: dict) -> tuple[list[str], dict]:
@@ -348,12 +358,14 @@ def hajm_tekshir(skript: dict) -> tuple[list[str], dict]:
     chegara = VL_LLM_MAX_INPUT_BYTES // 2
     asbob = len(str(openai_tools(tools.TOOLS)).encode())
     xato, hajm = [], {"chegara": chegara}
-    for d, nom in (("in", "Kiruvchi"), ("out", "Chiquvchi")):
-        p = build_prompt(personas.ALL[0], d, "998901234567",
-                         {"ism": "Aziz", "manba": "instagram", "sorov": "suv"} if d == "out" else None, skript=skript)
-        bayt = len(p.encode()) + asbob
-        hajm[d] = bayt
+    holatlar = (("in", None, "Kiruvchi qo'ng'iroq"),
+                ("out", {"ism": "Aziz", "manba": "instagram", "sorov": "suv"}, "Chiquvchi (ariza)"),
+                ("out", {"manba": B.QAYTA_MANBA, "manzil": "Chilonzor 19-kvartal"}, "Chiquvchi (qayta mijoz)"),
+                ("out", {"manba": B.KOMPANIYA_MANBA, "kompaniya": "Alfa MChJ", "sorov": "IT"}, "Chiquvchi (kompaniya)"))
+    for d, lead, nom in holatlar:
+        bayt = len(build_prompt(personas.ALL[0], d, "998901234567", lead, skript=skript).encode()) + asbob
+        hajm[d] = max(hajm.get(d, 0), bayt)
         if bayt > chegara:
-            xato.append(f"{nom} qo'ng'iroq prompti juda katta: {bayt:,} bayt (ko'pi bilan {chegara:,}). "
+            xato.append(f"{nom} prompti juda katta: {bayt:,} bayt (ko'pi bilan {chegara:,}). "
                         "Matnni qisqartiring.".replace(",", " "))
     return xato, hajm

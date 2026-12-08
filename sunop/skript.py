@@ -5,6 +5,7 @@ Promptning SOTUV qismlari (kiruvchi/chiquvchi qo'ng'iroq tartibi, sotuv, mijoz s
 bo'limlarga bo'lingan. Bo'lim faylda bo'lmasa — koddagi standart matn (sunop/prompts.py) ishlaydi; demak kod yangilansa,
 o'zgartirilmagan bo'limlar ham yangilanadi. Ovoz, halollik, FACTS va eshitish qoidalari tahrirga ochilmaydi (himoya).
 Qo'shimcha "qoidalar": "shart" (albatta qiladi) va "taqiq" (hech qachon qilmaydi) — promptga alohida blok bo'lib qo'shiladi.
+"senariylar" (12-08): o'zbekcha bosqichli senariylar (senariy.py) — faqat tahrir qilingani saqlanadi va promptga tushadi.
 
 Saqlash: DATA_DIR/skript.json (atomik yozuv), har saqlash DATA_DIR/skript_tarix/ ga nusxa (kim, qachon) — qaytarish mumkin.
 Bot har qo'ng'iroq boshida build_prompt() orqali o'qiydi (mtime keshi): saqlangach keyingi qo'ng'iroqdan kuchga kiradi.
@@ -18,6 +19,7 @@ import time
 from datetime import datetime
 
 from . import config
+from . import senariy as SN
 
 # (id, sarlavha, tushuntirish) — tartib promptdagi tartib bilan bir xil
 BOLIMLAR = (
@@ -54,7 +56,7 @@ def tarix_papka() -> str:
 
 
 def bosh() -> dict:
-    return {"bolimlar": {}, "qoidalar": []}
+    return {"bolimlar": {}, "qoidalar": [], "senariylar": {}}
 
 
 def _uzun(s, n: int) -> str:
@@ -72,6 +74,8 @@ def tekshir(d, standart: dict | None = None) -> tuple[dict, list[str]]:
     xato: list[str] = []
     if not isinstance(d, dict):
         return bosh(), ["ma'lumot noto'g'ri"]
+    senariylar, sx = SN.tekshir_hammasi(d.get("senariylar") or {})
+    xato += sx
     standart = standart or {}
     bolimlar = {}
     for k, v in (d.get("bolimlar") or {}).items():
@@ -96,7 +100,7 @@ def tekshir(d, standart: dict | None = None) -> tuple[dict, list[str]]:
         qoidalar.append({"tur": q.get("tur") if q.get("tur") in ("shart", "taqiq") else "shart", "matn": matn})
     if len(d.get("qoidalar") or []) > LIM_QOIDA:
         xato.append(f"Qoidalar soni {LIM_QOIDA} tadan oshmasin")
-    return {"bolimlar": bolimlar, "qoidalar": qoidalar}, xato
+    return {"bolimlar": bolimlar, "qoidalar": qoidalar, "senariylar": senariylar}, xato
 
 
 def joriy() -> dict:
@@ -161,7 +165,8 @@ def tarix(n: int = 50) -> list[dict]:
             continue
         m = d.get("_meta") or {}
         out.append({"nom": nom, "vaqt": m.get("vaqt", ""), "kim": m.get("kim", ""),
-                    "bolimlar": sorted((d.get("bolimlar") or {}).keys()), "qoida": len(d.get("qoidalar") or [])})
+                    "bolimlar": sorted((d.get("bolimlar") or {}).keys()), "qoida": len(d.get("qoidalar") or []),
+                    "senariylar": [x for x in SN.IDLAR if x in (d.get("senariylar") or {})]})
     return out
 
 
@@ -191,3 +196,42 @@ def qoidalar_matn(qoidalar) -> str:
 def config_tz():
     from .business import TASHKENT_TZ
     return TASHKENT_TZ
+
+
+# ── AI taklifi (senariy qoralamasi): egasi "Qabul qilish"ni bosmaguncha botga ta'sir qilmaydi ──
+def taklif_yol() -> str:
+    return os.path.join(config.DATA_DIR, "skript_taklif.json")
+
+
+def _takliflar() -> dict:
+    try:
+        with open(taklif_yol(), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def taklif_ol(sid: str) -> dict | None:
+    t = _takliflar().get(sid)
+    if not isinstance(t, dict):
+        return None
+    s, xato = SN.tozala(t.get("senariy"))
+    if xato:
+        return None
+    return {"senariy": s, "izoh": _qisqa(t.get("izoh"), 800), "vaqt": _qisqa(t.get("vaqt"), 40),
+            "kim": _qisqa(t.get("kim"), 80)}
+
+
+def taklif_saqla(sid: str, s: dict, izoh: str = "", kim: str = "") -> None:
+    d = _takliflar()
+    d[sid] = {"senariy": s, "izoh": izoh, "kim": kim,
+              "vaqt": datetime.now(config_tz()).strftime("%Y-%m-%d %H:%M")}
+    os.makedirs(config.DATA_DIR, exist_ok=True)
+    _yoz(taklif_yol(), json.dumps(d, ensure_ascii=False, indent=1))
+
+
+def taklif_ochir(sid: str) -> None:
+    d = _takliflar()
+    if d.pop(sid, None) is not None:
+        _yoz(taklif_yol(), json.dumps(d, ensure_ascii=False, indent=1))

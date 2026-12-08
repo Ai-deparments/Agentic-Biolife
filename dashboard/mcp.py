@@ -303,9 +303,13 @@ def t_kompaniyalar(db: str, a: dict):
 
 def t_skript(db: str, a: dict):
     from sunop import prompts, skript
+    from sunop import senariy as SN
     sk = skript.joriy()
     std = prompts.standart_bolimlar()
-    return {"bolimlar": [{"id": i, "nom": nom, "izoh": iz, "ozgartirilgan": i in sk["bolimlar"],
+    saq = sk.get("senariylar") or {}
+    return {"senariylar": [{"id": i, "nom": nom, "qongiroq": izoh, "ozgartirilgan": i in saq,
+                            "senariy": SN.joriy(saq, i)} for i, nom, _, izoh in SN.SENARIYLAR],
+            "bolimlar": [{"id": i, "nom": nom, "izoh": iz, "ozgartirilgan": i in sk["bolimlar"],
                           "matn": sk["bolimlar"].get(i) or std[i]} for i, nom, iz in skript.BOLIMLAR],
             "qoidalar": sk.get("qoidalar") or [], "oxirgi_ozgartirish": sk.get("_meta") or {}}
 
@@ -345,7 +349,8 @@ ASBOBLAR = [
      _sx({"holat": {"type": "string"}, "q": _Q, "limit": _LIM}), t_lidlar),
     ("kompaniyalar", "Lid boti yig'gan kompaniyalar (ofislar) bazasi: soha bo'yicha jami va ro'yxat.",
      _sx({"soha": {"type": "string"}, "q": _Q, "limit": _LIM}), t_kompaniyalar),
-    ("bot_skripti", "Botning hozirgi sotuv skripti: bo'limlar (o'zgartirilgan yoki standart) va kompaniya qoidalari.",
+    ("bot_skripti", "Botning hozirgi skripti: o'zbekcha senariylar (bosqich, operator gapi, mijoz javoblari), "
+     "prompt bo'limlari (o'zgartirilgan yoki standart) va kompaniya qoidalari.",
      _sx({}), t_skript),
     ("mahsulotlar_va_narxlar", "Mahsulotlar, narxlar, eng kam miqdor, bonuslar va bot aytadigan faktlar.", _sx({}),
      t_mahsulotlar),
