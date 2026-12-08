@@ -501,7 +501,15 @@ class Buyurtmalar:
             if con is None or not _jadval_bor(con, "buyurtmalar"):
                 return None
             r = con.execute("SELECT * FROM buyurtmalar WHERE id = ?", (int(bid),)).fetchone()
-        return _buyurtma_qator(r) if r else None
+            y = None
+            if r and _jadval_bor(con, "b24_yuborish"):        # BioLife24 paneliga yozilishi (sunop/b24.py)
+                y = con.execute("SELECT holat, raqam, xato, updated_at FROM b24_yuborish WHERE buyurtma_id = ?",
+                                (int(bid),)).fetchone()
+        if not r:
+            return None
+        d = _buyurtma_qator(r)
+        d["b24"] = dict(y) if y else None
+        return d
 
     def sanoq(self) -> dict[str, int]:
         with _ro(self.path) as con:

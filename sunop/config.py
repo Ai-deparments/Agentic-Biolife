@@ -337,6 +337,15 @@ LEDBOT_CHATS = _s("LEDBOT_CHATS")                           # ruxsat etilgan cha
 LED_KUNLIK = _i("LED_KUNLIK", "0")                          # kuniga navbatga qo'yiladigan kompaniyalar; 0 — cheklovsiz (egasi 12-08)
 LED_NAVBAT_SOAT = _s("LED_NAVBAT_SOAT", "07:45")            # ertalab shu vaqtda tanlangan sohadan navbat
 LED_HISOBOT_SOAT = _s("LED_HISOBOT_SOAT", "20:15")          # kechki hisobot
+# BIOLIFE: AI buyurtmasi → BioLife24 paneli «Yangi zakaz» (sunop/b24.py, biolife-zakaz.service; egasi 12-08)
+B24_YOQIQ = _b("B24_YOQIQ", "0")
+B24_URL = _s("B24_URL", "http://127.0.0.1:8150")           # panel shu serverda (nova-biolife24)
+B24_LOGIN = _s("B24_LOGIN")                                 # panelda bot uchun alohida operator logini
+B24_PAROL = _s("B24_PAROL")
+B24_DAN = _s("B24_DAN")                                     # shu vaqtdan (ISO) keyin yaratilgan buyurtmalar; bo'sh — hech biri
+B24_KUTISH = _i("B24_KUTISH", "180")                        # oxirgi o'zgarishdan keyin shuncha soniya (qo'ng'iroq tugasin)
+B24_SIKL = _i("B24_SIKL", "30")
+B24_KUN = _i("B24_KUN", "1")                                # kun aytilmasa: 0 bugun, 1 ertaga
 # BIOLIFE: utel'da 998{raqam9} BOSHQA abonentga tushgan (POYDEVOR 2.9) — standart 9 raqam
 DIAL_FORMAT = _s("DIAL_FORMAT", "{raqam9}")                 # provayder raqamni qanday kutadi: {raqam9} / 998{raqam9}
 SIP_OUT_ENDPOINT = _s("SIP_OUT_ENDPOINT", "biolife-in")     # BIOLIFE: deploy/biolife pjsip endpoint'i (bo'sh — Sun qoidasi)

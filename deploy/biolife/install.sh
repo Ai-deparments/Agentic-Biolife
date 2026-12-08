@@ -39,7 +39,7 @@ TOZALASH_DROPIN="$SYSTEMD_DIR/biolife-yozuv-tozalash.service.d"
 OTHER_ENVS=(/opt/sunhightech/.env /opt/adamari/.env /opt/kumushnur/.env)
 UNITS=(biolife-operator.service biolife-dashboard.service biolife-dialer.service
        biolife-health.service biolife-watchdog.service biolife-backup.service biolife-tozalash.service
-       biolife-yozuv-tozalash.service biolife-alert@.service biolife-qayta-mijoz.service biolife-ledbot.service
+       biolife-yozuv-tozalash.service biolife-alert@.service biolife-qayta-mijoz.service biolife-ledbot.service biolife-zakaz.service
        biolife-health.timer biolife-watchdog.timer biolife-backup.timer biolife-tozalash.timer
        biolife-qayta-mijoz.timer)
 ALWAYS_TIMERS=(biolife-health biolife-watchdog biolife-backup biolife-tozalash biolife-qayta-mijoz)

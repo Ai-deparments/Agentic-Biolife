@@ -51,6 +51,7 @@
   <tr><th>Izoh</th><td class="pre">{{ b.izoh or "—" }}</td></tr>
   <tr><th>Yo'nalish</th><td>{{ "chiquvchi (lid)" if b.yonalish == "out" else "kiruvchi" }}</td></tr>
   <tr><th>Ish vaqtida</th><td>{{ "ha" if b.ish_vaqtida else "yo'q (ish vaqtidan tashqari)" }}</td></tr>
+  <tr><th>BioLife24</th><td>{% set y = b.get("b24") %}{% if not y %}<span class="xira">yuborilmagan</span>{% elif y.holat == "yuborildi" %}zakaz №{{ y.raqam }} <span class="xira">{{ y.updated_at | vaqt }}</span>{% elif y.holat == "kutmoqda" %}navbatda{% if y.xato %} <span class="xira">({{ y.xato }})</span>{% endif %}{% elif y.holat == "nomalum" %}javob kelmadi — panelda tekshiring <span class="xira">{{ y.xato }}</span>{% else %}qo'lda urish kerak: {{ y.xato }}{% endif %}</td></tr>
   <tr><th>Telegram</th><td>{{ mk.tg_belgi(b) }}{% if b.telegram %} <span class="xira">{{ b.telegram }}</span>{% endif %}</td></tr>
   <tr><th>Qo'ng'iroq</th><td>{% if b.call_id %}<a href="/qongiroqlar/{{ b.call_id }}">{{ qong.started_at | vaqt if qong else b.call_id }}</a>{% if qong %} · {{ qong.duration_s | davomiylik }}{% endif %}{% else %}—{% endif %}</td></tr>
 </table>

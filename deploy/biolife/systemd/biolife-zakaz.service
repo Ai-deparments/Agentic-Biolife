@@ -1,0 +1,48 @@
+[Unit]
+Description=BIOLIFE: AI operator buyurtmasi → BioLife24 paneli «Yangi zakaz» (b24_yuborish.py)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+OnFailure=biolife-alert@%n.service
+
+[Service]
+User=biolife
+Group=biolife
+UMask=0027
+WorkingDirectory=/opt/biolife
+ExecStart=/opt/biolife/venv/bin/python b24_yuborish.py
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+LogNamespace=biolife
+Restart=always
+RestartSec=10
+TimeoutStopSec=20
+CPUWeight=50
+MemoryMax=192M
+OOMScoreAdjust=300
+# ── Izolyatsiya: faqat Biolife bazasiga (data/) yozadi; panelga 127.0.0.1:8150 orqali (HTTP) ──
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/biolife/data
+ReadOnlyPaths=/opt/biolife
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/opt/kumushnur -/etc/kumushnur -/etc/asterisk -/var/lib/asterisk -/var/spool/asterisk -/var/log/asterisk -/var/backups
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
