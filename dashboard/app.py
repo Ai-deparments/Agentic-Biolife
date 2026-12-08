@@ -51,7 +51,8 @@ SAHIFA = 50
 
 MENYU = (("/buyurtmalar", "Buyurtmalar"), ("/", "Bosh sahifa"), ("/qongiroqlar", "Qo'ng'iroqlar"),
          ("/murojaatlar", "Murojaatlar"), ("/lidlar", "Lidlar"), ("/kampaniya", "Kampaniyalar"),
-         ("/mijozlar", "Mijozlar"))
+         ("/mijozlar", "Mijozlar"), ("/skript", "Skript"), ("/claude", "Claude"))
+MCP_BAYT = 64_000                   # /mcp so'rov tanasi chegarasi
 TUR_NOMI = {"shikoyat": "Shikoyat", "savol": "Savol (javob kerak)", "qayta_qongiroq": "Qayta qo'ng'iroq",
             "qaytarish": "Qaytarish", "operator": "Bosh operator"}
 HOLAT_NOMI = {"yangi": "Yangi", "jarayonda": "Jarayonda", "hal_qilindi": "Hal qilindi", "yopildi": "Yopildi",
@@ -292,6 +293,7 @@ def create_app(sozlama: Sozlama | None = None, *, w1: bool = True) -> FastAPI:
         if not request.url.path.startswith("/static/"):
             resp.headers["Cache-Control"] = "no-store"
         yol = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        yol = re.sub(r"kalit=[^&]*", "kalit=***", re.sub(r"^/mcp/[^/?]+", "/mcp/***", yol))   # MCP kaliti logga tushmaydi
         kirish_log.info("%s %s %s %.0fms ip=%s", request.method, auth.raqam_yashir(yol)[:300], resp.status_code,
                         (time.perf_counter() - t0) * 1000, ip_of(request))
         return resp
@@ -762,5 +764,165 @@ def create_app(sozlama: Sozlama | None = None, *, w1: bool = True) -> FastAPI:
             return JSONResponse({"ok": False, "sabab": "takror"})
         log.info("lid qo'shildi (api) job=%s", job_id)
         return JSONResponse({"ok": True, "job_id": job_id})
+
+    # ── bot skripti: dashboard'dan tahrir (RB Academy "Skript" sahifasi andozasi) ──
+    def _skript_sahifa(request: Request, *, status: int = 200, xatolar=(), ok: str = "", qoralama: dict | None = None):
+        from sunop import prompts, skript
+        saqlangan = skript.joriy()
+        std = prompts.standart_bolimlar()
+        manba = qoralama if qoralama is not None else saqlangan
+        bolimlar = []
+        for i, nom, izoh in skript.BOLIMLAR:
+            matn = (manba.get("bolimlar") or {}).get(i) or std[i]
+            bolimlar.append({"id": i, "nom": nom, "izoh": izoh, "matn": matn, "uzunlik": len(matn),
+                             "ozgargan": i in (saqlangan.get("bolimlar") or {}),
+                             "qoralama_ozgargan": matn.strip() != std[i].strip()})
+        qoidalar = list(manba.get("qoidalar") or [])
+        try:
+            _, hajm = prompts.hajm_tekshir(saqlangan)
+        except Exception as e:  # noqa: BLE001 — sahifa baribir ochilsin
+            log.warning("skript hajmi o'lchanmadi: %s", e)
+            hajm = {}
+        return render(request, "skript.html", status=status, bolim="/skript", sarlavha="Bot skripti",
+                      bolimlar=bolimlar, qoidalar=qoidalar, bosh_qator=3, meta=saqlangan.get("_meta") or {},
+                      hajm=hajm, xatolar=list(xatolar), ok=ok, lim_qoida=skript.LIM_QOIDA,
+                      lim_qoida_matn=skript.LIM_QOIDA_MATN, lim_bolim=skript.LIM_BOLIM)
+
+    @app.get("/skript")
+    def skript_get(request: Request, ok: str = ""):
+        joriy(request)
+        return _skript_sahifa(request, ok=ok if ok in ("saqlandi", "qaytarildi") else "")
+
+    def _skript_saqla(request: Request, sess: auth.Sessiya, d: dict, izoh: str = ""):
+        """Tekshiradi (matn + prompt hajmi), saqlaydi. (ok, xatolar)."""
+        from sunop import prompts, skript
+        std = prompts.standart_bolimlar()
+        toza, xato = skript.tekshir(d, std)
+        if not xato:
+            xato, _ = prompts.hajm_tekshir(toza)
+        if xato:
+            return False, xato, toza
+        ok, xato = skript.saqla(toza, f"{sess.user} ({ip_of(request)}){izoh}", std)
+        if ok:
+            log.info("bot skripti saqlandi (%s): o'zgargan bo'limlar %s, qoidalar %s%s", sess.user,
+                     sorted(toza["bolimlar"]), len(toza["qoidalar"]), izoh)
+        return ok, xato, toza
+
+    @app.post("/skript")
+    async def skript_post(request: Request):
+        sess = joriy(request)
+        from sunop import skript
+        forma = await request.form()
+        csrf_tekshir(sess, str(forma.get("csrf") or ""))
+        d = {"bolimlar": {}, "qoidalar": []}
+        for i in skript.IDLAR:
+            if forma.get(f"std_{i}"):
+                continue                                         # "standartga qaytarish" belgilangan
+            d["bolimlar"][i] = str(forma.get(f"b_{i}") or "")
+        n = 0
+        while f"q_matn_{n}" in forma and n < skript.LIM_QOIDA + 10:
+            if not forma.get(f"q_ochir_{n}"):
+                d["qoidalar"].append({"tur": str(forma.get(f"q_tur_{n}") or "shart"),
+                                      "matn": str(forma.get(f"q_matn_{n}") or "")})
+            n += 1
+        ok, xato, toza = await run_in_threadpool(_skript_saqla, request, sess, d)
+        if not ok:
+            qoralama = {"bolimlar": {**{k: v for k, v in d["bolimlar"].items() if v.strip()}}, "qoidalar": d["qoidalar"]}
+            return _skript_sahifa(request, status=400, xatolar=xato, qoralama=qoralama)
+        return RedirectResponse("/skript?ok=saqlandi", status_code=303)
+
+    @app.get("/skript/korish")
+    def skript_korish(request: Request, y: str = "in"):
+        joriy(request)
+        from sunop import personas, prompts
+        y = "out" if y == "out" else "in"
+        p = prompts.build_prompt(personas.ALL[0], y, "998901234567",
+                                 {"ism": "Aziz", "manba": "instagram", "sorov": "suv"} if y == "out" else None)
+        return render(request, "skript_korish.html", bolim="/skript", sarlavha="Botga boradigan matn", y=y, matn=p,
+                      uzunlik=len(p))
+
+    @app.get("/skript/tarix")
+    def skript_tarix(request: Request):
+        joriy(request)
+        from sunop import skript
+        nomlar = {i: nom for i, nom, _ in skript.BOLIMLAR}
+        return render(request, "skript_tarix.html", bolim="/skript", sarlavha="Skript tarixi",
+                      rows=skript.tarix(60), nomlar=nomlar)
+
+    @app.post("/skript/qaytar")
+    def skript_qaytar(request: Request, nom: Annotated[str, Form()] = "", csrf: Annotated[str, Form()] = ""):
+        sess = joriy(request)
+        csrf_tekshir(sess, csrf)
+        from sunop import skript
+        d = skript.tarixdan(nom)
+        if d is None:
+            raise _Xato(404, "Bu saqlangan holat topilmadi.")
+        ok, xato, _ = _skript_saqla(request, sess, d, f" · qaytarildi {nom}")
+        if not ok:
+            return _skript_sahifa(request, status=400, xatolar=xato)
+        return RedirectResponse("/skript?ok=qaytarildi", status_code=303)
+
+    # ── Claude (MCP): ma'lumotni Claude'ga faqat o'qish uchun ulash ──
+    def _tashqi_asos(request: Request) -> str:
+        proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+        host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+        if not re.fullmatch(r"[A-Za-z0-9.\-:\[\]]{1,200}", host or "") or proto not in ("http", "https"):
+            return ""
+        return f"{proto}://{host}"
+
+    def _claude_sahifa(request: Request, *, yangi: bool = False):
+        from . import mcp
+        k = mcp.kalit(yangi=yangi)
+        asos = _tashqi_asos(request)
+        return render(request, "claude.html", bolim="/claude", sarlavha="Claude'ga ulash",
+                      manzil=f"{asos}/mcp/{k}" if asos else f"/mcp/{k}", asos=asos, yangi=yangi,
+                      asboblar=[(n, d) for n, d, _, _ in mcp.ASBOBLAR])
+
+    @app.get("/claude")
+    def claude_get(request: Request):
+        joriy(request)
+        return _claude_sahifa(request)
+
+    @app.post("/claude/yangi")
+    def claude_yangi(request: Request, csrf: Annotated[str, Form()] = ""):
+        sess = joriy(request)
+        csrf_tekshir(sess, csrf)
+        log.info("MCP kaliti yangilandi (%s, ip=%s)", sess.user, ip_of(request))
+        return _claude_sahifa(request, yangi=True)
+
+    async def _mcp(request: Request, kalit: str = ""):
+        from . import mcp
+        if not mcp.cheklov(ip_of(request)):
+            return JSONResponse({"xato": "juda ko'p so'rov"}, status_code=429, headers={"Retry-After": "60"})
+        a = request.headers.get("authorization") or ""
+        k = kalit or (a[7:] if a.lower().startswith("bearer ") else "")
+        if not mcp.togri(k):
+            log.warning("mcp: kalit noto'g'ri ip=%s", ip_of(request))
+            return JSONResponse({"xato": "MCP kalit noto'g'ri yoki yo'q"}, status_code=401,
+                                headers={"WWW-Authenticate": 'Bearer realm="biolife"'})
+        if request.method != "POST":
+            return Response(status_code=405, headers={"Allow": "POST"})   # server-yuboruvchi oqim kerak emas
+        try:
+            if int(request.headers.get("content-length") or 0) > MCP_BAYT:
+                return JSONResponse({"xato": "so'rov juda katta"}, status_code=413)
+            raw = await request.body()
+            m = json.loads(raw.decode("utf-8")) if 0 < len(raw) <= MCP_BAYT else None
+        except (ValueError, UnicodeDecodeError):
+            m = None
+        if m is None:
+            return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "JSON o'qilmadi"}},
+                                status_code=400)
+
+        def ishla():
+            if isinstance(m, list):
+                return [r for r in (mcp.jarayon(s.db_path, x) for x in m[:20]) if r]
+            return mcp.jarayon(s.db_path, m)
+        javob = await run_in_threadpool(ishla)
+        if not javob:
+            return Response(status_code=202)
+        return Response(json.dumps(javob, ensure_ascii=False, default=str), media_type="application/json")
+
+    for yol in ("/mcp", "/mcp/{kalit}"):
+        app.add_api_route(yol, _mcp, methods=["POST", "GET", "DELETE"], include_in_schema=False)
 
     return app

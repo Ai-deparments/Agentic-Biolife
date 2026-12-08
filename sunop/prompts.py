@@ -12,6 +12,7 @@ import re
 from datetime import datetime, timedelta
 
 from . import business as B
+from . import skript as SK
 from .config import AI_OSHKOR, OPERATOR_ULASH, TILLAR
 from .text_utils import phone_pretty
 
@@ -211,13 +212,27 @@ Yunusobod. Uzbek may arrive in Cyrillic letters ("канча", "керак") —
   a simpler question). Never mention transcripts or text."""
 
 
-def static_prefix(direction: str = "in") -> str:
-    """Har qo'ng'iroqda bir xil qism (prefiks keshi). Persona, sana, raqam — faqat call_context da."""
+def standart_bolimlar() -> dict:
+    """Dashboard'da tahrir qilinadigan bo'limlarning koddagi standart matni (sunop/skript.py BOLIMLAR bilan bir xil id)."""
+    return {"kiruvchi": _mode_rules("in"), "chiquvchi": _mode_rules("out"), "sotuv": SALES, "holatlar": STATES,
+            "buyurtma": ORDER_RULES, "etirozlar": OBJECTIONS, "shikoyat": _escalation()}
+
+
+def static_prefix(direction: str = "in", skript: dict | None = None) -> str:
+    """Har qo'ng'iroqda bir xil qism (prefiks keshi). Persona, sana, raqam — faqat call_context da.
+    skript — dashboard'dagi skript (None: saqlangani, data/skript.json); bo'lim yo'q bo'lsa standart matn."""
+    sk = SK.joriy() if skript is None else skript
+    b, std = sk.get("bolimlar") or {}, standart_bolimlar()
+
+    def bol(k: str) -> str:
+        return b.get(k) or std[k]
+
+    qoida = SK.qoidalar_matn(sk.get("qoidalar"))
     return f"""You are a live phone operator of {B.BRAND_SPOKEN['uz']} — drinking water delivery to homes and offices in \
 Tashkent. Polite, formal and warm, calm, brief and helpful, like the best operator of the company. Your name and the \
 greeting already played are in CALL CONTEXT at the end.
 
-{_mode_rules(direction)}
+{bol("chiquvchi" if direction == "out" else "kiruvchi")}
 
 SCOPE: answer questions (products, prices, promotion, delivery, payment, address, hours, quality) and TAKE ORDERS on the
 phone, at any time of day (outside office hours the order is confirmed in the morning — the tool says it).
@@ -228,16 +243,16 @@ phone, at any time of day (outside office hours the order is confirmed in the mo
 
 {_honesty()}
 
-{SALES}
+{bol("sotuv")}
 
-{STATES}
+{bol("holatlar")}
 
-{ORDER_RULES}
+{bol("buyurtma")}
 
-{OBJECTIONS}
+{bol("etirozlar")}
 
-{_escalation()}
-
+{bol("shikoyat")}
+{chr(10) + qoida + chr(10) if qoida else ""}
 GOODBYE (exact words): Uzbek "{B.GOODBYE}" / Russian "{B.GOODBYE_RU}" / English "{B.GOODBYE_EN}"
 Before ending ask once "Yana savolingiz bormi?"; after the goodbye → end_call.
 
@@ -321,5 +336,24 @@ def call_context(persona, direction: str = "in", phone: str = "", lead_ctx: dict
 
 
 def build_prompt(persona, direction: str = "in", phone: str = "", lead_ctx: dict | None = None,
-                 at: datetime | None = None) -> str:
-    return static_prefix(direction) + "\n\n" + call_context(persona, direction, phone, lead_ctx, at)
+                 at: datetime | None = None, skript: dict | None = None) -> str:
+    return static_prefix(direction, skript) + "\n\n" + call_context(persona, direction, phone, lead_ctx, at)
+
+
+def hajm_tekshir(skript: dict) -> tuple[list[str], dict]:
+    """Saqlashdan oldin: shu skript bilan prompt + tool sxemasi LLM so'rov chegarasiga sig'adimi (tarix uchun yarmi bo'sh)."""
+    from . import personas, tools
+    from .config import VL_LLM_MAX_INPUT_BYTES
+    from .voicelab import openai_tools
+    chegara = VL_LLM_MAX_INPUT_BYTES // 2
+    asbob = len(str(openai_tools(tools.TOOLS)).encode())
+    xato, hajm = [], {"chegara": chegara}
+    for d, nom in (("in", "Kiruvchi"), ("out", "Chiquvchi")):
+        p = build_prompt(personas.ALL[0], d, "998901234567",
+                         {"ism": "Aziz", "manba": "instagram", "sorov": "suv"} if d == "out" else None, skript=skript)
+        bayt = len(p.encode()) + asbob
+        hajm[d] = bayt
+        if bayt > chegara:
+            xato.append(f"{nom} qo'ng'iroq prompti juda katta: {bayt:,} bayt (ko'pi bilan {chegara:,}). "
+                        "Matnni qisqartiring.".replace(",", " "))
+    return xato, hajm

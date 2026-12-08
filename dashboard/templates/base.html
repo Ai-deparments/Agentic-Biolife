@@ -10,7 +10,7 @@
 <body>
 {% if user %}
 <header class="top">
-  <a class="brand" href="/">Biolife <span>AI operator</span></a>
+  <a class="brand" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="tomchi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fd8ff"/><stop offset="1" stop-color="#14b8b0"/></linearGradient></defs><path d="M12 2.5c3.6 4.4 6.5 8 6.5 11.4A6.5 6.5 0 0 1 5.5 13.9C5.5 10.5 8.4 6.9 12 2.5z" fill="url(#tomchi)"/><path d="M9 14.5a3 3 0 0 0 3 3" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".85"/></svg>Biolife <span>AI operator</span></a>
   <nav>
   {% for href, nom in MENYU %}
     <a href="{{ href }}"{% if bolim == href %} class="faol"{% endif %}>{{ nom }}</a>

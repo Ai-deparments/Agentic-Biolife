@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Claude'ga ulash <small class="xira">MCP</small></h1>
+<p class="xira">Shu manzil bilan Claude (Claude Code, Claude Desktop, claude.ai) Biolife ma'lumotini <b>faqat o'qiydi</b>:
+  qo'ng'iroqlar va suhbat matnlari, buyurtmalar, murojaatlar, lidlar, kompaniyalar, bot skripti va narxlar.
+  Hech narsani o'zgartira olmaydi. Masalan, Claude'dan so'rang: «Oxirgi hafta nechta buyurtma bo'ldi va mijozlar
+  qaysi e'tirozlarni ko'p aytdi?»</p>
+
+{% if yangi %}<p class="yaxshi">Yangi manzil yaratildi. Eski manzil endi ishlamaydi — Claude'dagi ulanishni yangilang.</p>{% endif %}
+
+<div class="forma-blok">
+  <label class="keng-label">MCP manzili (maxfiy — kalit manzil ichida)
+    <input type="text" readonly value="{{ manzil }}" class="mono">
+  </label>
+  <p class="kichik xira">Nusxalash: maydonni bosing, Ctrl+A, keyin Ctrl+C. Manzilni faqat ishonchli odamga bering.</p>
+</div>
+
+<div class="kartalar">
+  <div class="karta">
+    <h3>Claude Code</h3>
+    <p class="kichik">Terminalda bir marta:</p>
+    <pre class="kod">claude mcp add --transport http biolife {{ manzil }}</pre>
+  </div>
+  <div class="karta">
+    <h3>Claude Desktop / claude.ai</h3>
+    <p class="kichik">Settings → Connectors → <b>Add custom connector</b> → nomi «Biolife», URL — yuqoridagi manzil.</p>
+    <p class="kichik ogoh">Dashboard faqat Biolife Tailscale tarmog'ida ochiladi. claude.ai (brauzer) bu manzilga
+      internetdan yetib bormaydi — u uchun manzilni ochiq internetga chiqarish kerak. Claude Code va Claude Desktop
+      shu tarmoqqa ulangan kompyuterda ishlaydi.</p>
+  </div>
+</div>
+
+<h2>Claude ko'radigan ma'lumotlar</h2>
+<div class="jadval-o">
+<table>
+  <thead><tr><th class="w220">Asbob</th><th>Nima beradi</th></tr></thead>
+  <tbody>
+  {% for n, d in asboblar %}<tr><td class="mono">{{ n }}</td><td>{{ d }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2>Xavfsizlik</h2>
+<form method="post" action="/claude/yangi" class="holat-forma">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button type="submit" class="xavfli">Yangi manzil yaratish (eskisini bekor qilish)</button>
+  <span class="xira kichik">Manzil begona qo'lga tushsa — shu tugmani bosing.</span>
+</form>
+{% endblock %}

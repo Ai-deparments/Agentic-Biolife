@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sarlavha-qator">
+  <div>
+    <h1>Bot skripti</h1>
+    <p class="xira">Gulnoza telefonda qanday gaplashishi: sotuv bosqichlari, e'tirozlarga javob va kompaniya qoidalari.
+      Saqlangach <b>keyingi qo'ng'iroqdan</b> kuchga kiradi.</p>
+  </div>
+  <div class="tugmalar">
+    <a class="tugma ikkinchi" href="/skript/korish?y=in">Kiruvchi matnini ko'rish</a>
+    <a class="tugma ikkinchi" href="/skript/korish?y=out">Chiquvchi matnini ko'rish</a>
+    <a class="tugma ikkinchi" href="/skript/tarix">Tarix</a>
+  </div>
+</div>
+
+{% if ok == "saqlandi" %}<p class="yaxshi">Saqlandi. Bot keyingi qo'ng'iroqdan shu skript bilan gaplashadi.</p>{% endif %}
+{% if ok == "qaytarildi" %}<p class="yaxshi">Tanlangan holat qaytarildi (hozirgi holat ham tarixda qoldi).</p>{% endif %}
+{% if xatolar %}
+<div class="ogoh qizil"><b>Saqlanmadi:</b>
+  <ul>{% for x in xatolar %}<li>{{ x }}</li>{% endfor %}</ul>
+  <span class="xira">Kiritgan matningiz quyida turibdi — tuzatib qayta saqlang.</span>
+</div>
+{% endif %}
+
+<div class="kartalar ixcham">
+  <div class="karta"><span class="kichik xira">Oxirgi o'zgartirish</span>
+    <p class="qalin">{{ meta.get("vaqt") or "hali o'zgartirilmagan" }}</p>
+    {% if meta.get("kim") %}<p class="kichik xira">{{ meta.get("kim") }}</p>{% endif %}</div>
+  <div class="karta"><span class="kichik xira">O'zgartirilgan bo'limlar</span>
+    <p class="qalin">{{ bolimlar | selectattr("ozgargan") | list | length }} / {{ bolimlar | length }}</p>
+    <p class="kichik xira">qolganlari — standart matn</p></div>
+  <div class="karta"><span class="kichik xira">Kompaniya qoidalari</span>
+    <p class="qalin">{{ qoidalar | selectattr("matn") | list | length }}</p></div>
+  {% if hajm %}
+  <div class="karta"><span class="kichik xira">Prompt hajmi (chegara {{ hajm.chegara }} bayt)</span>
+    <p class="qalin">{{ hajm.get("in") }} / {{ hajm.get("out") }}</p>
+    <p class="kichik xira">kiruvchi / chiquvchi</p>
+    <progress value="{{ hajm.get('out', 0) }}" max="{{ hajm.chegara }}"></progress></div>
+  {% endif %}
+</div>
+
+<form method="post" action="/skript" class="skript-forma">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+
+  <h2>Skript bo'limlari</h2>
+  <p class="xira kichik">Bo'limni bosib oching. Matn botga ko'rsatma: qoidalar inglizcha, mijozga aytiladigan gaplar
+    o'zbekcha (qo'shtirnoq ichida). Bo'limni bo'sh qoldirsangiz yoki «standartga qaytarish»ni belgilasangiz — koddagi
+    standart matn ishlaydi. Ovoz, halollik, narx va faktlar qoidalari himoyalangan (bu yerda o'zgarmaydi).</p>
+
+  {% for b in bolimlar %}
+  <details class="bolim"{% if xatolar and b.qoralama_ozgargan %} open{% endif %}>
+    <summary>
+      <span class="bolim-nom">{{ loop.index }}. {{ b.nom }}</span>
+      {% if b.ozgargan %}<span class="belgi ozgargan">o'zgartirilgan</span>{% else %}<span class="belgi">standart</span>{% endif %}
+      <span class="xira kichik">{{ b.uzunlik }} belgi</span>
+    </summary>
+    <p class="xira kichik">{{ b.izoh }}</p>
+    <textarea name="b_{{ b.id }}" rows="16" maxlength="{{ lim_bolim + 400 }}" spellcheck="false">{{ b.matn }}</textarea>
+    <label class="belgilash"><input type="checkbox" name="std_{{ b.id }}" value="1"> Standart matnga qaytarish</label>
+  </details>
+  {% endfor %}
+
+  <h2>Kompaniya qoidalari <small class="xira">({{ lim_qoida }} tagacha)</small></h2>
+  <p class="xira kichik">Bot har qo'ng'iroqda skriptdan tashqari shularga amal qiladi. «Albatta» — har doim qiladi,
+    «Hech qachon» — qilmaydi. Masalan: «Hech qachon: kuler bepul deb aytma». Yangi qoida uchun bo'sh qatorni to'ldiring.</p>
+  <div class="jadval-o">
+  <table class="qoidalar">
+    <thead><tr><th class="w150">Turi</th><th>Qoida</th><th class="w90">O'chirish</th></tr></thead>
+    <tbody>
+    {% set jami = qoidalar | length %}
+    {% for i in range(jami + bosh_qator) %}
+      {% set q = qoidalar[i] if i < jami else {} %}
+      <tr>
+        <td><select name="q_tur_{{ i }}">
+          <option value="shart"{% if q.get("tur") != "taqiq" %} selected{% endif %}>Albatta</option>
+          <option value="taqiq"{% if q.get("tur") == "taqiq" %} selected{% endif %}>Hech qachon</option>
+        </select></td>
+        <td><input type="text" name="q_matn_{{ i }}" value="{{ q.get('matn', '') }}" maxlength="{{ lim_qoida_matn }}"
+                   placeholder="{% if i >= jami %}yangi qoida…{% endif %}"></td>
+        <td class="markaz">{% if i < jami %}<input type="checkbox" name="q_ochir_{{ i }}" value="1" aria-label="o'chirish">{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <div class="saqlash-qator">
+    <button type="submit">Saqlash</button>
+    <a class="tugma ikkinchi" href="/skript">Bekor qilish</a>
+    <span class="xira kichik">Har saqlash tarixda qoladi — xohlagan payt orqaga qaytarish mumkin.</span>
+  </div>
+</form>
+{% endblock %}

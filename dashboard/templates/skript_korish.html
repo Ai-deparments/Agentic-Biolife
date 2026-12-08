@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="/skript">&larr; skript</a></p>
+<div class="sarlavha-qator">
+  <div>
+    <h1>Botga boradigan matn <small class="xira">{{ "chiquvchi" if y == "out" else "kiruvchi" }} qo'ng'iroq</small></h1>
+    <p class="xira">Saqlangan skript bilan yig'ilgan to'liq ko'rsatma ({{ uzunlik }} belgi). Oxiridagi «CALL CONTEXT» —
+      namuna (har qo'ng'iroqda mijoz raqami, sana va vaqt bilan o'zgaradi).</p>
+  </div>
+  <div class="tugmalar">
+    <a class="tugma{% if y != 'in' %} ikkinchi{% endif %}" href="/skript/korish?y=in">Kiruvchi</a>
+    <a class="tugma{% if y != 'out' %} ikkinchi{% endif %}" href="/skript/korish?y=out">Chiquvchi</a>
+  </div>
+</div>
+<pre class="prompt">{{ matn }}</pre>
+{% endblock %}
