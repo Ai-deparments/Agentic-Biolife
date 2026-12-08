@@ -1,0 +1,10 @@
+[Unit]
+Description=BIOLIFE zaxira — har kuni 03:45 (Toshkent; Sun 03:00, Kumush 03:30 da)
+
+[Timer]
+OnCalendar=*-*-* 03:45:00 Asia/Tashkent
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

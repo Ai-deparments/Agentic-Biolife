@@ -8,7 +8,9 @@
   <button type="submit">Qidirish</button>
 </form>
 {% if tel|length >= 5 %}
-  <h2>{{ tel }} <small class="xira">{{ qlar | length }} qo'ng'iroq, {{ mlar | length }} murojaat</small></h2>
+  <h2>{{ tel }} <small class="xira">{{ qlar | length }} qo'ng'iroq, {{ blar | length }} buyurtma, {{ mlar | length }} murojaat</small></h2>
+  <h3>Buyurtmalar</h3>
+  {{ mk.buyurtma_jadvali(blar) }}
   <h3>Murojaatlar</h3>
   {{ mk.murojaat_jadvali(mlar) }}
   <h3>Qo'ng'iroqlar</h3>

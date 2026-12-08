@@ -1,341 +1,382 @@
-# KUMUSH NUR AI operatori: serverga o'rnatish
+# BIOLIFE AI operatori (Madina): serverga o'rnatish
 
-> **Maqsad:** egasi Kumush Nur botini Sun-Hightech (va Adamari) ishlab turgan serverga, ularga tegmasdan, qadamma-qadam o'rnatishi, birinchi sinov qo'ng'irog'ini qilishi, kerak bo'lsa orqaga qaytarishi.
-> **Holat:** 2026-10-16, qoralama. Uztelecom SIP varaqasi va OX API token hali kelmagan: ular kelguncha bot va dashboard o'rnatiladi, telefon liniyasi keyin ulanadi. `[?] egasi tasdiqlaydi` = hali javob kutilayotgan savol ([SAVOLLAR.md](SAVOLLAR.md)).
-> **Asosiy fayllar:** [deploy/kumush/install.sh](deploy/kumush/install.sh) (yagona o'rnatish buyrug'i), [.env.example](.env.example) (`.env` namunasi — yagona: bot, sync, specs, dashboard va install.sh), [deploy/kumush/legacy_host_gate.md](deploy/kumush/legacy_host_gate.md) (izolyatsiya tekshiruvi).
+> **Maqsad:** egasi Biolife botini Adamari, Sun-Hightech va Kumush Nur ishlab turgan umumiy serverga, ularga tegmasdan, qadamma-qadam o'rnatishi, test raqamlaridan sinab ko'rishi, chiquvchi qo'ng'iroqlarni va (ixtiyoriy) bosh operatorga jonli ulashni xavfsiz yoqishi, kerak bo'lsa orqaga qaytarishi.
+> **Holat:** 2026-10-21, qoralama (anketa asosida). SIP login va parol `manba/anketa_2026-10-21.json` da (git'ga kirmaydi) — serverda faqat `.env` ga yoziladi. `[?] egasi tasdiqlaydi` = hali javob kutilayotgan savol ([SAVOLLAR.md](SAVOLLAR.md)).
+> **Asosiy fayllar:** [deploy/biolife/install.sh](deploy/biolife/install.sh) (yagona o'rnatish buyrug'i), [.env.example](.env.example) (`.env` namunasi — yagona: bot, dialer, dashboard va install.sh), [deploy/biolife/legacy_host_gate.md](deploy/biolife/legacy_host_gate.md) (izolyatsiya tekshiruvi), [QURILISH_REJASI.md](QURILISH_REJASI.md) §6-§8 (ulash, chiquvchi, yozuv).
 
-**MUHIM:** shu repodagi `deploy/sozla.sh` va `yangilash.sh` — Sun-Hightech'niki: ular `/opt/sunhightech` ga yozadi va **Sun'ni buzadi**. Kumush uchun FAQAT `deploy/kumush/install.sh`. (install.sh ularni serverdagi `/opt/kumushnur` ga umuman ko'chirmaydi.)
+**MUHIM:** shu repodagi `deploy/sozla.sh`, `deploy/sun-*.service` va `yangilash.sh` — Sun-Hightech'niki: ular `/opt/sunhightech` ga yozadi va **Sun'ni buzadi**. Biolife uchun FAQAT `deploy/biolife/install.sh` (u ularni serverdagi `/opt/biolife` ga umuman ko'chirmaydi).
 
 ## 1. Nima o'rnatiladi va nimaga tegilmaydi
 
 ```text
- Uztelecom softswitch ──SIP/RTP (UDP 5060, 10000-20000)──> Asterisk (Sun'niki, umumiy)
-                                                            │  kumush-in (pjsip_kumush.conf)
-                                                            │  kumush-kiruvchi -> kumush-bot (extensions_kumush.conf)
-                                                            v
-                                AudioSocket 127.0.0.1:9095 ──> kumush-operator (bot, kumush foydalanuvchisi)
-                                                                 │ katalog: data/katalog.json (RAM)
- OX-system ──(har 30 daq, API token)──> kumush-sync ──> PostgreSQL kumush_nur ──> data/katalog.json
- Ishlab chiqaruvchi saytlari ──(03:00)──> kumush-specs ──> tasdiqlash navbati
- Siz (brauzer) ──SSH tunnel──> 127.0.0.1:8095 kumush-dashboard (murojaatlar, qo'ng'iroqlar)
+ Mijoz -> 55 500 25 55 -> (utel yo'naltirish, T1) -> utel utc367.utel.uz ──SIP/RTP (UDP 5060, 10000-20000)──> Asterisk 20.6 (umumiy)
+                                                                     │  biolife-in (pjsip_biolife.conf: registratsiya + aor)
+                                                                     │  biolife-kiruvchi -> biolife-bot (extensions_biolife.conf)
+                                                                     │     MixMonitor -> /var/spool/asterisk/monitor/biolife/<uuid>.wav
+                                                                     v
+                                           AudioSocket 127.0.0.1:9096 ──> biolife-operator (Madina, biolife foydalanuvchisi)
+                                                                            │ buyurtma -> data/biolife.db + Telegram guruh
+ Lidlar (dashboard, /api/lid, CSV) -> biolife-dialer -> call-file -> Asterisk -> utel -> mijoz ko'taradi -> biolife-chiquvchi -> bot
+ Bot "bosh operatorga ulayman" (OPERATOR_ULASH=1) -> <uuid>.next -> dialplan Dial(PJSIP/<9 raqam>@biolife-in) -> bosh operator
+ Siz (brauzer) ──SSH tunnel──> 127.0.0.1:8096 biolife-dashboard (buyurtmalar, murojaatlar, qo'ng'iroqlar + yozuv, lidlar)
 ```
 
-| Kumush'niki (yangi) | Sun/Adamari'niki (tegilmaydi) |
+| Biolife'niki (yangi) | Boshqalarniki (tegilmaydi) |
 |---|---|
-| foydalanuvchi `kumush` (shell yo'q), `/opt/kumushnur` (0750), `.env` (0600) | `sunop`, `/opt/sunhightech`, Adamari fayllari |
-| port 9095 (bot), 8095 (dashboard) — faqat 127.0.0.1 | 9093 (Sun), 9092 (Adamari), 9094 (Sun WSS), 8088 (Adamari dashboard) |
-| `/etc/asterisk/pjsip_kumush.conf`, `extensions_kumush.conf`, `/var/lib/asterisk/calls_kumush` | `pjsip_sun.conf`, Adamari `pjsip.conf`, transport (UDP 5060), `modules.conf`, `rtp.conf` |
+| foydalanuvchi `biolife` (shell yo'q), `/opt/biolife` (0750), `.env` (0600) | `sunop`, `kumush`, Adamari; `/opt/sunhightech`, `/opt/kumushnur`, `/opt/adamari` |
+| port 9096 (bot), 8096 (dashboard) — faqat 127.0.0.1 | 9092/8088 (Adamari), 9093/9094 (Sun), 9095/8095 (Kumush) |
+| `/etc/asterisk/pjsip_biolife.conf` (0400), `extensions_biolife.conf`, `/var/lib/asterisk/calls_biolife`, `/var/spool/asterisk/monitor/biolife`, `/var/spool/asterisk/tmp_biolife`, `/var/lib/asterisk/sounds/biolife` | `pjsip_sun.conf`, `pjsip_kumush.conf`, Adamari `pjsip.conf`, transport (UDP 5060), `modules.conf`, `rtp.conf` |
 | asosiy `pjsip.conf` va `extensions.conf` ga **bittadan** `#include` qatori (zaxira bilan) | ularning qolgan mazmuni |
-| servislar `kumush-*`, PostgreSQL rol `kumush_app` va baza `kumush_nur` | `sun-*`, `adamari-*` |
-| — | swap, sysctl, needrestart, ufw siyosati, SSH sozlamasi (Sun'ning `sozla.sh` qilgan) |
+| `outgoing` / `outgoing_done` ga **ACL yozuvi** `user:biolife` (faqat `DIALER_YOQIQ=1` da) | Sun'ning `sunspool` guruhi va huquqlari |
+| servislar `biolife-*`, journal `--namespace=biolife`, zaxira `/var/backups/biolife`, `/root/zaxira/biolife_*` | `sun-*`, `kumush-*`, `adamari-*` |
+| — | swap, sysctl, needrestart, ufw siyosati, SSH sozlamasi |
 
-Bot **faqat kiruvchi** qo'ng'iroqlarga javob beradi: dialplan'da `Dial()` yo'q, chiquvchi kontekst yo'q, REFER (o'tkazish) o'chiq. Bot faqat savol-javob qiladi, buyurtma qabul qilmaydi. Narx va qoldiqni faqat katalogdan aytadi, o'ylab topmaydi.
+Bot kiruvchi qo'ng'iroqqa javob beradi, buyurtma qabul qiladi (narx va bonus faqat `kompaniya/mahsulotlar.json` dan), hamma buyurtma va murojaatni Telegram guruhga yozadi. Chiquvchi (lidlarga) — `DIALER_YOQIQ=1` bo'lgandagina. Bosh operatorga jonli ulash — `OPERATOR_ULASH=1` va 9-bo'limdagi tungi sinovdan keyingina; standart: murojaat + guruh xabari + "bosh operatorimiz siz bilan bog'lanadi". Har qo'ng'iroq yoziladi.
 
-## 2. Oldindan kerak
+## 2. Oldindan kerak (SAVOLLAR T1-T6)
+
+Hammasi ✅ bo'lmaguncha `--reload` qilmang (bot liniyaga ulanmaydi, boshqa tizimlar ishlayveradi).
+
+| # | Nima | Kim / qayerdan | Tekshiruv | Hozircha |
+|---|---|---|---|---|
+| T1 | Reklama raqami **55 500 25 55** ga kelgan qo'ng'iroq bot SIP liniyasiga (anketadagi 55 514 … login) yo'naltirilgan | utel / kompaniya | 7-bo'lim, 1-sinov: test telefondan **55 500 25 55** ga qo'ng'iroq botga tushadi | `[?]` — bot salomda raqam aytmaydi |
+| T2 | SIP auth login (anketadagi e-mail — kabinet logini bo'lsa kerak) | utel SIP varaqasi (parol yopilgan rasm) | `pjsip show registrations` → Registered | `SIP_IN_AUTH_USER` bo'sh (= login); e-mail yozilsa install.sh rad etadi |
+| T3 | **MUHIM:** akkaunt boshqa joyda ham ro'yxatda ("Ha") — u yerdan o'chirish, yoki alohida akkaunt/raqam olib reklama raqamini unga yo'naltirish, yoki utel'da parallel qo'ng'iroq (fork) | kompaniya + utel | 10 ta sinov qo'ng'irog'ining hammasi botga tushadi (birortasi ham ofis telefoniga emas) | `[?]` — hal bo'lmaguncha `--reload` YO'Q |
+| T4 | Chiquvchi qo'ng'iroq shu akkauntda **ochiq**; mijozga ko'rinadigan raqam (`CALLERID`); **xalqaro (va pullik qisqa) raqamlar bloklangan — yozma** | utel | 10-bo'lim `--sinov`; utel xati yoki kabinet skrinshoti legacy_host_gate.md jadvaliga | `DIALER_YOQIQ=0`, `OPERATOR_ULASH=0` |
+| T5 | Transport (UDP 5060 standart) va utel INVITE/RTP keladigan IP'lar (firewall) | utel | `asterisk -rx "pjsip show endpoint biolife-in"`; ufw/hosting firewall | mavjud `transport-udp` |
+| T6 | Server: shu umumiy Toshkent VPS (public IP, NAT yo'q); utel registratsiyani bizning server IP'sidan qabul qiladimi (IP ro'yxatga qo'shish) | egasi + utel (server IP: `curl -4 ifconfig.me`) | `Registered`; `No response` bo'lsa — IP ruxsat etilmagan | — |
+
+Yana kerak:
 
 | Nima | Qayerdan | Izoh |
 |---|---|---|
-| Server | Sun ishlab turgan server (egasining qarori, 2026-10-16) | Ubuntu 24.04 (Python 3.12), Asterisk 18+ (AudioSocket moduli bilan), root SSH. Uztelecom SIP ko'pincha faqat O'zbekiston ichidagi tarmoqdan ishlaydi (TEXNIK_TOPILMALAR.md §1) |
-| Bo'sh resurs | `free -m`, `df -h` | bot ~300-500 MB RAM, PostgreSQL ~100 MB; disk 2 GB+ |
-| Telegram ogohlantirish boti va chati | @BotFather | **MAJBURIY**: bo'lmasa install.sh o'rnatmaydi (POYDEVOR oltin qoida 3). Sun'nikidan alohida chat tavsiya etiladi |
-| Telegram: perechisleniye so'rovlari uchun menejer chati | kompaniya | `B2B_TG_TOKEN`, `B2B_TG_CHAT`. Qaysi menejer: `[?] egasi tasdiqlaydi` (S3) |
-| VoiceLab API kaliti | voicelab.uz → API keys | ruxsatlar: LLM, Speech to text, Realtime STT, Text to speech, Realtime TTS, Voices (read). Sun bilan bir akkauntmi: `[?] egasi tasdiqlaydi` (O2; bir akkauntda bir vaqtdagi limit umumiy) |
-| Uztelecom SIP ulanish varaqasi | Uztelecom (kompaniya so'raydi) | 3-bo'lim. Kelguncha Asterisk qismi o'tkaziladi |
-| OX-system API token | kompaniyaning OX "owner"i | 4-bo'lim. Kelguncha Excel eksport |
-| Zaxira shifrlash kaliti (age) | o'z kompyuteringizda | 9-bo'lim. Bo'lmasa zaxira shifrlanmaydi (ogohlantirish beriladi) |
+| Server | Ubuntu 24.04 (Python 3.12), Asterisk 20.6 (AudioSocket va MixMonitor modullari bilan), root SSH | `free -m`: bot ~300-500 MB; disk: yozuvlar ~1 MB/daqiqa (8 kHz wav), 30 kun |
+| Texnik ogohlantirish boti va chati (`ALERT_TG_*`) | @BotFather | **MAJBURIY**: bo'lmasa install.sh o'rnatmaydi (POYDEVOR oltin qoida 3). Sun/Kumush'nikidan alohida chat (`[Biolife]` belgisi) |
+| Kompaniya Telegram guruhi (`GURUH_TG_*`) | @biolife24_Support `[?]` L3 | bot guruhga qo'shilgan bo'lsin. Bo'sh bo'lsa install.sh **ogohlantiradi**: buyurtmalar faqat dashboard'da |
+| VoiceLab API kaliti | voicelab.uz → API keys | ruxsatlar: LLM, Speech to text, Realtime STT, Text to speech, Realtime TTS, Voices (read) |
+| Zaxira shifrlash kaliti (age) | o'z kompyuteringizda | 12-bo'lim. Bo'lmasa install.sh o'tmaydi |
+| 3 ta test raqami | anketa | `.env`: `SINOV_RAQAMLARI=` (faqat sizning ma'lumotingiz uchun) |
 
-## 3. Uztelecom'dan nima olish va ularga nima berish
+## 3. Telegram: texnik ogohlantirish va kompaniya guruhi
 
-`vos.uztelecom.uz` — SIP server **emas**, FreePhone / intellektual raqamlar portali; `5000808` + parol, ehtimol, portal logini ([TEXNIK_TOPILMALAR.md](TEXNIK_TOPILMALAR.md) §1). Bot uchun Uztelecom'dan alohida **SIP ulanish varaqasi** kerak:
+1. `ALERT_TG_TOKEN`, `ALERT_TG_CHAT` — biz uchun (liniya, VoiceLab, xatolar, zaxira). Token: @BotFather → `/newbot`. Chat ID: botga yozing, keyin `https://api.telegram.org/bot<TOKEN>/getUpdates` dagi `"chat":{"id": ...}` (guruh: `-100...`).
+2. `GURUH_TG_TOKEN`, `GURUH_TG_CHAT` — kompaniya guruhi (har buyurtma va murojaat: raqam va manzil to'liq — guruhda kimlar borligini egasi biladi, `[?]` L3).
 
-| Olish kerak | `.env` kaliti |
-|---|---|
-| softswitch IP yoki host va port | `SIP_IN_SERVER` (masalan `10.20.30.40:5060`) |
-| login formati (5000808 / 555000808 / 998555000808) | `SIP_IN_USER` (auth login farq qilsa `SIP_IN_AUTH_USER`) |
-| parol | `SIP_IN_PASS` (faqat `.env` da; `\` belgisi bo'lmasin; `#` yoki bo'sh joy bo'lsa qo'shtirnoqqa oling) |
-| ulanish usuli: registratsiya yoki IP orqali | `SIP_USUL=reg` yoki `SIP_USUL=ip` |
-| INVITE va RTP qaysi IP'lardan keladi | `SIP_MATCH` (vergul bilan) |
-| From/To domeni (softswitch hostidan farq qilsa) | `SIP_IN_DOMAIN` |
-| kodek: G.711 A-law (alaw) | o'zgartirish kerak emas (`allow=alaw,ulaw`) |
-| bir vaqtdagi kanallar soni | `[?] egasi tasdiqlaydi` (T3) |
-
-Uztelecom'dan **so'rash**: caller ID (mijoz raqamini ko'rsatish) yoqilsin (alohida so'ralmasa yoqilmaydi, bot mijoz raqamini bilmaydi); **chiquvchi va xalqaro qo'ng'iroqlar akkaunt darajasida bloklansin** — bu `--reload` dan OLDINGI majburiy shart (`[?] egasi tasdiqlaydi`, SAVOLLAR T7). Sabab: umumiy serverda Kumush trunk'i faqat kiruvchi qilib sozlangan (aor/contact yo'q, endpoint'da `outbound_auth` yo'q, `identify_by=ip`), lekin boshqa tizim (Sun call-file'lari, Asterisk CLI, boshqa dialplan) baribir urinib ko'rishi mumkin; provayder tomonidagi blok — oxirgi to'siq (toll-fraud).
-Uztelecom'ga **berish**: serverning tashqi IP manzili (`curl -4 ifconfig.me` yoki hosting panelidan): registratsiya yoki INVITE shu IP'dan/ga bo'ladi.
-
-**Bitta akkaunt — bitta registratsiya.** Shu login ofis IP-telefonida, softfonda yoki eski ATS'da ro'yxatdan o'tgan bo'lsa, botni ulashdan **oldin** u yerdan o'chiring, aks holda qo'ng'iroqlar adashadi (`[?] egasi tasdiqlaydi`, T5).
-
-Kompaniyaning ommaviy raqami FreePhone/intellektual raqam bo'lsa, uni bot raqamiga yo'naltirish va muammo bo'lsa odam operatorlarga qaytarish o'sha portalda kompaniyaning o'zi tomonidan qilinadi (TEXNIK_TOPILMALAR.md §1, tekshirilmagan).
-
-## 4. OX-system'dan nima olish
-
-1. Kompaniyaning OX'dagi "owner"i: Sozlamalar → **API token** → `OX_API_TOKEN`; kabinet manzili `https://<subdomen>.ox-sys.com` → `OX_BASE_URL`.
-2. OX qo'llab-quvvatlashidan (+998 78 113 61 11) yozma tasdiq: shu token bilan mahsulotlar, lokatsiya bo'yicha qoldiq va narxlarni faqat o'qish mumkinmi, so'rovlar limiti qancha (`[?] egasi tasdiqlaydi`, K1).
-3. Lokatsiyalar ID'si: Hub (Cho'lpon 15A) va Spoke-2 (Ohangaron shoh 55/2) → `OX_LOCATION_MAP={"hub": "<id>", "spoke2": "<id>"}`.
-4. **OX login-parolini bermang va so'ramang**: bu OX litsenziyasiga zid (oferta 7.1.3).
-5. Token kelguncha: OX'dan Excel eksport → `.env`: `KUMUSH_SYNC_SOURCE=excel` (papka standarti `/opt/kumushnur/data/ox_excel`, eng yangi fayl olinadi), faylni serverga: `scp eksport.xlsx root@<server>:/opt/kumushnur/data/ox_excel/ && ssh root@<server> chown kumush:kumush /opt/kumushnur/data/ox_excel/eksport.xlsx`.
-
-## 5. O'rnatish qadamlari
-
-### 5.1. Kodni serverga olish
+## 4. Kodni olish va `.env`
 
 ```bash
 ssh root@<server>
-git clone <kumush_nur repo manzili> ~/kumush_nur      # yoki: cd ~/kumush_nur && git pull
-cd ~/kumush_nur
-```
-
-Kodni Windows'dan nusxa qilsangiz, `git clone` afzal: install.sh commit qilinmagan o'zgarishlar bo'lsa to'xtaydi (serverda qo'lda tahrir yo'q, POYDEVOR oltin qoida 9).
-
-### 5.2. `.env` ni to'ldirish
-
-```bash
+git clone <biolife repo manzili> ~/biolife      # yoki: cd ~/biolife && git pull
+cd ~/biolife
 cp .env.example .env
 chmod 600 .env
 nano .env
 ```
 
-Faqat `~/kumush_nur/.env` ni tahrirlang: `/opt/kumushnur/.env` ni install.sh har safar shundan yozadi. Majburiy: `ALERT_TG_TOKEN`, `ALERT_TG_CHAT`, `VOICELAB_API_KEY`. `DATABASE_URL` ni bo'sh qoldiring: install.sh `kumush_app` uchun parol yaratib o'zi yozadi. Kerak bo'lmagan kalitni bo'sh yozmang, qatorni umuman olib tashlang: `DATA_DIR=` (bo'sh) standart papkani bekor qiladi, install.sh buni xato deydi.
+Faqat `~/biolife/.env` ni tahrirlang: `/opt/biolife/.env` ni install.sh har safar shundan yozadi. To'ldiring: `ALERT_TG_*`, `GURUH_TG_*`, `VOICELAB_API_KEY`, `SIP_IN_USER` (anketadagi login, `<...>` namunani o'chirib), `SIP_IN_PASS`, `BIOLIFE_BACKUP_AGE_RECIPIENT`. **Tegmang** (sinovgacha xavfsiz standart): `DIALER_YOQIQ=0`, `OPERATOR_ULASH=0`, `DIAL_FORMAT={raqam9}`, `SIP_OUT_ENDPOINT=biolife-in`. Kerak bo'lmagan kalitni bo'sh yozmang, qatorni umuman olib tashlang (`DATA_DIR=` bo'sh standartni bekor qiladi — install.sh xato deydi).
 
 Dashboard paroli (birinchi o'rnatishdan keyin, venv paydo bo'lgach):
 
 ```bash
-sudo -u kumush /opt/kumushnur/venv/bin/python /opt/kumushnur/dashboard_run.py --parol-hash
+sudo -u biolife /opt/biolife/venv/bin/python /opt/biolife/dashboard_run.py --parol-hash
 # chiqqan qatorni .env ga: DASHBOARD_PAROL_HASH=...   va  DASHBOARD_USER=<login>
 ```
 
-### 5.3. Avval quruq ishga tushirish (hech narsa o'zgarmaydi)
+Kodni Windows'dan nusxa qilsangiz, `git clone` afzal: install.sh commit qilinmagan o'zgarishlar bo'lsa to'xtaydi (serverda qo'lda tahrir yo'q, POYDEVOR oltin qoida 9).
+
+## 5. O'rnatish
+
+### 5.1. Avval quruq ishga tushirish (hech narsa o'zgarmaydi)
 
 ```bash
-sudo bash deploy/kumush/install.sh --dry-run
+sudo bash deploy/biolife/install.sh --dry-run
 ```
 
-Ko'rsatadi: `.env` xatolari (⛔) va ogohlantirishlar (⚠), port 9095/8095 bo'shmi, Sun (9093) va Adamari (9092) kimniki, qaysi paketlar o'rnatiladi, qaysi fayllar o'zgaradi, Asterisk fayllari (parol `******`). Sir ekranga chiqmaydi.
+Ko'rsatadi: `.env` xatolari (⛔) va ogohlantirishlar (⚠: guruh bo'sh, SIP login hali namuna, ...), 9092-9095/8088/8095 kimniki, 9096/8096 bo'shmi, paketlar (python3-venv, rsync, acl, age), qaysi fayllar o'zgaradi, Asterisk fayllari (parol `******`). Sir ekranga chiqmaydi.
 
-### 5.4. O'rnatish
+### 5.2. O'rnatish
 
 ```bash
-sudo bash deploy/kumush/install.sh
+sudo bash deploy/biolife/install.sh
 ```
 
-10 qadam: `.env` va Telegram tekshiruvi → portlar → paketlar (python3-venv, rsync, postgresql, age) → `kumush` foydalanuvchisi → zaxira va kod (`/opt/kumushnur`) → venv va **tarmoqsiz sinovlar** (o'tmasa eski kod qaytariladi) → PostgreSQL (`kumush_app`, `kumush_nur`, `pg_trgm`, sxema) → Asterisk fayllari va `#include` (SIP to'ldirilgan bo'lsa) → servislar va timerlar → salom keshi, bot va dashboard.
+10 qadam: `.env` va Telegram → portlar → paketlar → `biolife` foydalanuvchisi → zaxira (`/root/zaxira/biolife_<vaqt>`) va kod (`/opt/biolife`) → venv va **tarmoqsiz sinovlar** (o'tmasa eski kod qaytariladi, servislarga tegilmaydi) → Asterisk fayllari, `#include`, qo'ng'iroq va yozuv papkalari (SIP to'ldirilgan bo'lsa) → chiquvchi spool (faqat `DIALER_YOQIQ=1`) → servislar va timerlar → salom keshi, bot, dashboard, dialer.
 
-Asterisk fayllari yoziladi, lekin **yuklanmaydi**: Asterisk'ni qayta yuklashni siz sokin paytda qilasiz (5.6).
+Asterisk fayllari yoziladi, lekin **yuklanmaydi**: Asterisk'ni qayta yuklashni siz sokin paytda qilasiz (6-bo'lim).
 
-### 5.5. Telegram sinovi va izolyatsiya tekshiruvi
+### 5.3. Telegram sinovi va izolyatsiya tekshiruvi
 
 ```bash
-sudo -u kumush /opt/kumushnur/venv/bin/python /opt/kumushnur/deploy/kumush/kumush_health.py --sinov "salom"
-sudo bash deploy/kumush/install.sh --tekshir
+sudo -u biolife /opt/biolife/venv/bin/python /opt/biolife/deploy/biolife/biolife_health.py --sinov "salom"
+sudo bash deploy/biolife/install.sh --tekshir
 ```
 
-Telegram'ga `[KUMUSH NUR] Sinov xabari` kelishi kerak. `--tekshir` hammasi ✅ bo'lishi kerak; natijani [legacy_host_gate.md](deploy/kumush/legacy_host_gate.md) oxiridagi jadvalga yozing.
+Telegram'ga `[Biolife] Sinov xabari` kelishi kerak. `--tekshir` hammasi ✅ bo'lsin (Sun dialeri spool'ga yoza olishi haqidagi ⚠ — kutilgan, 13-bo'lim); natijani [legacy_host_gate.md](deploy/biolife/legacy_host_gate.md) oxiridagi jadvalga yozing.
 
-### 5.6. Asterisk'ni yuklash (sokin paytda, o'zingiz)
+## 6. Asterisk'ni yuklash (sokin paytda, o'zingiz)
+
+**Oldin:** 2-bo'limdagi T1-T3 va T6 hal bo'lgan.
 
 ```bash
-sudo bash deploy/kumush/install.sh --reload
+sudo bash deploy/biolife/install.sh --reload
 ```
 
-Serverdagi **hamma** faol qo'ng'iroqlar (Sun, Adamari, Kumush) tugashini 10 daqiqagacha kutadi, keyin `asterisk -rx "core reload"`. Faol qo'ng'iroqlar uzilmaydi, lekin baribir kechqurun yoki erta tongda qiling. Keyin tekshiring:
+Serverdagi **hamma** faol qo'ng'iroqlar (Sun, Adamari, Kumush, Biolife) tugashini 10 daqiqagacha kutadi, keyin `asterisk -rx "core reload"`. Faol qo'ng'iroqlar uzilmaydi, lekin baribir kechqurun yoki erta tongda qiling. Keyin:
 
 ```bash
-asterisk -rx "pjsip show registrations"     # kumush-in  ...  Registered  (Sun va Adamari qatorlari ham joyida)
-asterisk -rx "pjsip show endpoint kumush-in"
-asterisk -rx "dialplan show kumush-kiruvchi"
+asterisk -rx "pjsip show registrations"     # biolife-in ... Registered  (Sun, Kumush, Adamari qatorlari ham joyida)
+asterisk -rx "pjsip show contacts" | grep biolife-in     # Avail (qualify)
+asterisk -rx "pjsip show endpoint biolife-in" | grep -iE 'identify_by|context|outbound_auth'
+asterisk -rx "dialplan show biolife-kiruvchi"
+asterisk -rx "dialplan show biolife-chiquvchi"
 ```
 
-`Rejected` bo'lsa: login/parol (`SIP_IN_USER`, `SIP_IN_AUTH_USER`, `SIP_IN_PASS`). Ketma-ket noto'g'ri parolda akkaunt ~180 s bloklanishi mumkin, shuning uchun tez-tez qayta urinmang. `No response` / `Unregistered` bo'lsa: softswitch IP, firewall, Uztelecom server IP'sini ruxsat etganmi.
+`Rejected` bo'lsa: login/parol (`SIP_IN_USER`, `SIP_IN_AUTH_USER`, `SIP_IN_PASS`, T2). Ketma-ket noto'g'ri parolda akkaunt ~180 s bloklanishi mumkin — tez-tez urinmang. `No response` / `Unregistered`: firewall, utel server IP'ni ruxsat etganmi (T6).
 
-## 6. Birinchi sinov qo'ng'irog'i (o'z telefoningizdan)
+## 7. Birinchi sinov qo'ng'iroqlari (3 ta test raqamidan)
 
-Avval faqat o'zingizning va kompaniyaning test telefonlaridan (`[?] egasi tasdiqlaydi`, O1). Ikkita terminal oching:
+Ikkita terminal:
 
 ```bash
-journalctl --namespace=kumush -u kumush-operator -f
-tail -f /var/log/asterisk/messages.log /var/log/asterisk/messages 2>/dev/null | grep --line-buffered KUMUSH
+journalctl --namespace=biolife -u biolife-operator -f
+tail -f /var/log/asterisk/messages.log /var/log/asterisk/messages 2>/dev/null | grep --line-buffered BIOLIFE
 ```
 
-**Oldin (majburiy):** Uztelecom chiquvchi va xalqaro qo'ng'iroqlarni blokladimi (3-bo'lim, T7) — tasdiq yozma bo'lsin. `--reload` dan keyin: `asterisk -rx "pjsip show endpoint kumush-in" | grep -i identify_by` → `ip`.
-
-| # | Nima qilasiz | Nima bo'lishi kerak |
+| # | Nima qilasiz (qaysi raqamdan) | Nima bo'lishi kerak |
 |---|---|---|
-| 0 | Qo'ng'iroqdan oldin | `pjsip show registrations`: `kumush-in` Registered (IP usulida registratsiya yo'q); `ss -ltnp \| grep 9095`: `127.0.0.1:9095`, python; Telegram sinov xabari kelgan |
-| 1 | Bot raqamiga qo'ng'iroq qiling | 1-2 gudokda javob, o'zbekcha salom (kompaniya nomi bilan; aniq matni `[?] egasi tasdiqlaydi`, P1) |
-| 2 | messages.log ga qarang | `KUMUSH kiruvchi: EXTEN=... To=... CALLERID=99890123**** (12 xona)`. EXTEN = raqam yoki `s` (DID To'da). CALLERID bo'sh bo'lsa: Uztelecom'da caller ID yoqilmagan (3-bo'lim) |
-| 3 | Ruscha 2 ta to'liq gap gapiring | bot ruschaga o'tadi (Gulnoza ovozi) |
-| 4 | Mahsulot so'rang (masalan "sement M500 bormi, narxi qancha?") | narx va qoldiq faqat katalogdan; katalog bo'sh yoki mahsulot yo'q bo'lsa: "aniq narxni menejerimiz aytadi" (o'ylab topilgan narx YO'Q) |
-| 5 | "Ishga kirmoqchiman" deng | HR: Eltuzar Kamolov, Telegram @else_kamolov, +998 93 529 14 33, avval Telegram'dan yozish |
-| 6 | "Perechisleniye bilan olmoqchiman" deng | kompaniya, kontakt, mollar, hajm so'raladi; menejer chatiga Telegram xabari keladi (raqamingiz bilan) |
-| 7 | "Rahbaringizni chaqiring" yoki shikoyat qiling | "Hozir sizni savdo bo'limimiz rahbariga ulayman", ovoz almashadi (ROP), chegirma va qaytarish va'da qilinmaydi |
-| 8 | Go'shakni qo'ying | dashboard'da qo'ng'iroq, transkript va murojaatlar (shikoyat, rop, b2b) ko'rinadi; `ls /var/lib/asterisk/calls_kumush` bo'sh |
-| 9 | **Sun raqamiga ham** qo'ng'iroq qiling | Sun boti odatdagidek javob beradi (umumiy server: Kumush Sun'ni buzmagan) |
-| 10 | Adamari test qo'ng'irog'i (bo'lsa) | Adamari odatdagidek |
+| 0 | Qo'ng'iroqdan oldin | `biolife-in` Registered; `ss -ltnp \| grep 9096`: `127.0.0.1:9096`, python; Telegram sinov xabari kelgan |
+| 1 | **Salom** — 1-test raqamidan **55 500 25 55** ga (T1) | 1-2 gudokda javob; "Assalomu alaykum ... Biolayf ... Madina" (talaffuz `[?]` P1). messages.log: `BIOLIFE kiruvchi: EXTEN=... To=... CALLERID=99890123**** (12 xona)`. CALLERID bo'sh bo'lsa — utel'da caller ID yoqilmagan |
+| 2 | **Narx** — 2-test raqamidan: "18,9 litrlik suv qancha?" | 22 000 so'm, eng kam 2 ta (faqat `mahsulotlar.json` dan, o'ylab topilmaydi) |
+| 3 | **Buyurtma (to'liq)** — 3-test raqamidan: 2 ta 18,9 l, manzil, mo'ljal, telefon | bot jami va bonusni aytadi, o'qib beradi, tasdiqlaysiz → "qabul qilindi" faqat shundan keyin. **Telegram guruhga** buyurtma xabari (raqam, manzil); dashboard → Buyurtmalar (`yangi`); `ls -l /var/spool/asterisk/monitor/biolife/` da shu qo'ng'iroqning `.wav` i (11-bo'lim) |
+| 4 | **Ish vaqtidan tashqari buyurtma** — 17:00 dan keyin (yoki kechqurun) istalgan test raqamidan | buyurtma qabul qilinadi, bot "ertalab tasdiqlanadi" deydi; guruh xabarida ish vaqtidan tashqari belgisi |
+| 5 | "Bosh operator bilan gaplashmoqchiman" (`OPERATOR_ULASH=0`) | "bosh operatorimiz siz bilan bog'lanadi"; guruhga `operator` murojaati; qo'ng'iroq hech qayerga ULANMAYDI |
+| 6 | Go'shakni qo'ying | dashboard'da qo'ng'iroq, transkript, yozuv; `ls /var/lib/asterisk/calls_biolife` bo'sh (yoki 60 daqiqada tozalanadi) |
+| 7 | 4 ta qo'ng'iroq bir vaqtda (3 ta test + 1) | 4-chisi `band` iborasini (8-bo'lim) yoki band signalini eshitadi (`BIOLIFE_MAX_CALLS=3`) |
+| 8 | **Sun, Kumush va Adamari raqamlariga** ham qo'ng'iroq qiling | ular odatdagidek javob beradi (umumiy server: Biolife ularni buzmagan) |
+| 9 | 10 ta ketma-ket qo'ng'iroq (T3) | hammasi botga tushadi |
 
-Bir necha qo'ng'iroqdan keyin, DID va caller ID aniq bo'lgach: `.env` da `SIP_LOG_BIRINCHI=0`, keyin `sudo bash deploy/kumush/install.sh` va `--reload`.
+Bir necha qo'ng'iroqdan keyin, DID va caller ID aniq bo'lgach: `.env` da `SIP_LOG_BIRINCHI=0`, keyin `install.sh` va `--reload`.
 
-**Bot go'shakni qo'yganda (BYE) provayder 401 qaytarsa** (`asterisk -rx "pjsip set logger on"` bilan birinchi qo'ng'iroqda ko'rinadi; mijoz tomonda qo'ng'iroq bot xayrlashgandan keyin ham uzilmaydi): `.env` da `SIP_BYE_AUTH=1`, keyin `install.sh` va `--reload`. Standart `0` — endpoint provayder so'roviga javob bermaydi, ya'ni shu liniyadan chiquvchi INVITE autentifikatsiyadan o'tolmaydi.
+## 8. Ovoz fayllari: `band` va `operator_band`
 
-**Soxta INVITE sinovi** (ixtiyoriy, xavfsizlik): softswitch bo'lmagan IP'dan `From: sip:kumush-in@...` bilan INVITE (masalan `sipsak`/`sipp`) — 401/403/404 bilan rad etilishi kerak; haqiqiy kiruvchi qo'ng'iroq esa botga yetadi.
-
-## 7. Loglar va kundalik tekshiruv
-
-| Nima | Buyruq |
-|---|---|
-| bot logi | `journalctl --namespace=kumush -u kumush-operator -f` (yoki `-n 100`). Alohida journal (`LogNamespace=kumush`, 30 kun / 500 MB): raqam va suhbat matni Sun/Adamari bilan umumiy journal'ga tushmaydi |
-| sog'liq (hozir) | `sudo -u kumush /opt/kumushnur/venv/bin/python /opt/kumushnur/deploy/kumush/kumush_health.py --dry-run` |
-| sog'liq (oxirgi) | `cat /opt/kumushnur/data/health.json` |
-| timerlar | `systemctl list-timers 'kumush-*'` |
-| OX sinxroni | `journalctl --namespace=kumush -u kumush-sync -n 50` |
-| mahsulot tarkibi | `journalctl --namespace=kumush -u kumush-specs -n 50` |
-| SIP kuzatuvchi | `journalctl -u kumush-watchdog -n 20`; `asterisk -rx "pjsip show registrations"` |
-| Asterisk | `grep KUMUSH /var/log/asterisk/messages*`; `asterisk -rx "core show channels"` |
-| zaxira | `journalctl -u kumush-backup -n 20`; `ls -l /var/backups/kumushnur` |
-| dashboard | `journalctl --namespace=kumush -u kumush-dashboard -n 50` |
-
-Avtomatik ogohlantirishlar (Telegram, `[KUMUSH NUR]`): bot porti yopiq, bot qotgan (restart), crash-loop, `kumush-in` 270 s dan ko'p ro'yxatdan o'tmagan, VoiceLab ishlamayapti (qutqaruv rejimi), RAM/disk, katalog 3 soatdan eski, OX sinxroni / tarkib / zaxira xato bilan tugadi, SIP login/parol rad etildi.
-
-`kumush-watchdog` umumiy serverda **hech qachon** Asterisk'ni restart qilmaydi (bu Sun va Adamari qo'ng'iroqlarini ham uzadi): faqat `pjsip send register kumush-in` va ogohlantirish. Asterisk restart kerak bo'lsa, siz qarorni o'zingiz qilasiz.
-
-### Dashboard'ga kirish (SSH tunnel)
+Dialplan ikki iborani Asterisk'ning o'zidan chaladi (bot ulanmagan paytda): `band` — `BIOLIFE_MAX_CALLS` to'lganda, `operator_band` — bosh operator javob bermaganda. Fayl yo'q bo'lsa: band signali / jimlik (install.sh ogohlantiradi). Botning o'z TTS'i (o'sha ovoz) bilan, **qo'lda** yasaladi (tarmoq va VoiceLab kaliti kerak):
 
 ```bash
-ssh -N -L 8095:127.0.0.1:8095 <foydalanuvchi>@<server>      # root emas: tunnel uchun oddiy SSH foydalanuvchisi yetadi
-# brauzerda: http://localhost:8095
+cd /opt/biolife && sudo -u biolife venv/bin/python deploy/biolife/ovoz_yasash.py data/ovoz --korsat   # matnlar
+cd /opt/biolife && sudo -u biolife venv/bin/python deploy/biolife/ovoz_yasash.py data/ovoz
+# tinglang (ixtiyoriy): sox -t raw -r 24000 -e signed -b 16 -c 1 data/ovoz/band.sln24 /tmp/band.wav
+sudo install -d -o root -g asterisk -m 755 /var/lib/asterisk/sounds/biolife
+sudo install -o root -g asterisk -m 644 /opt/biolife/data/ovoz/band.sln24 /opt/biolife/data/ovoz/operator_band.sln24 /var/lib/asterisk/sounds/biolife/
 ```
 
-Eslatma: shu serverdagi istalgan lokal jarayon ham 127.0.0.1:8095 ga ulana oladi. Login cheklovi (15 daqiqada 5/20 xato urinish) parol terishni to'xtatadi, lekin boshqa tenant ataylab xato urinib, kirishni 15 daqiqaga yopib qo'yishi mumkin (`[?] egasi tasdiqlaydi`: kerak bo'lsa dashboard'ni unix soketga o'tkazish — TEKSHIRUV_NATIJALARI.md).
+Format: 24 kHz, 16-bit, mono xom PCM (VoiceLab TTS keshi bilan bir xil) = Asterisk `sln24`; reload kerak emas. Matnni o'zgartirish: `--matn band="..."`. Iboralar va'da bermaydi: `band-*` fayllarini hozircha hech kim o'qimaydi, shuning uchun "o'zimiz qayta qo'ng'iroq qilamiz" deyilmaydi.
 
-### Ixtiyoriy: nginx + TLS (dashboard'ni boshqa xodimlarga ochish)
+## 9. Bosh operatorga jonli ulash — TUNGI SINOV (POYDEVOR 2.5)
 
-Faqat kerak bo'lsa (kim ko'radi: `[?] egasi tasdiqlaydi`, D1). Serverda nginx Adamari uchun allaqachon bo'lishi mumkin: alohida fayl qo'shiladi, boshqalariga tegilmaydi.
+**Nega sinov:** Asterisk 20.6 da bot AudioSocket ulanishini yopganda ilova -1 qaytaradi va kanal uziladi — oddiy `AudioSocket()` dan keyingi qator hech qachon ishlamaydi (975 qo'ng'iroqda tekshirilgan). `TryExec(AudioSocket(...))` dan keyin dialplan davom etishi — **GIPOTEZA**, hali hech qayerda sinalmagan. Shuning uchun `OPERATOR_ULASH=0` standart; `1` faqat shu sinov o'tgandan keyin. Sinov **tunda, 02:00-05:00 (Toshkent)**, o'zingizning test telefoningizga (haqiqiy bosh operatorga emas).
 
-```nginx
-# /etc/nginx/sites-available/kumush-dashboard   (keyin: ln -s ../sites-available/kumush-dashboard /etc/nginx/sites-enabled/)
-server {
-    listen 443 ssl http2;
-    server_name kumush.<domen>;
-    ssl_certificate     /etc/letsencrypt/live/kumush.<domen>/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/kumush.<domen>/privkey.pem;
-    # faqat ofis IP'laridan (tavsiya)
-    allow <ofis_IP>;
-    deny all;
-    location / {
-        proxy_pass http://127.0.0.1:8095;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-    add_header Strict-Transport-Security "max-age=31536000" always;
-}
-```
+`OPERATOR_ULASH=1` da dialplan (`biolife-bot` va `biolife-chiquvchi`): `TryExec(AudioSocket)` → `<uuid>.next` bo'lsa → faqat raqamlar, aniq 9 xona **va** `.env` dagi `BOSH_OPERATOR_RAQAM` bilan bir xil → fayl o'chiriladi → CallerID → `Dial(PJSIP/<raqam>@biolife-in, OPERATOR_JIRINGLASH_S)` → javob bo'lmasa `operator_band` → go'shak. Boshqa raqamga (xalqaro ham) ulanib bo'lmaydi.
 
-```bash
-certbot certonly --nginx -d kumush.<domen>
-nginx -t && systemctl reload nginx
-```
+**Oldin:** T4 (chiquvchi ochiq, xalqaro blok — yozma), 10-bo'limdagi `--sinov` o'tgan (chiquvchi ishlaydi), `operator_band.sln24` qo'yilgan (8-bo'lim).
 
-TLS orqali ochilganda `.env` ga `DASHBOARD_COOKIE_SECURE=1` va `DASHBOARD_PROXY=1` yozing (sessiya cookie faqat HTTPS orqali; mijoz IP'si nginx'ning `X-Forwarded-For` idan), keyin `install.sh`. `DASHBOARD_PROXY=1` FAQAT shu nginx bloki bo'lsa: aks holda shu serverdagi istalgan jarayon soxta IP bilan kirish cheklovini aylanib o'tadi. Dashboard porti 8095 baribir 127.0.0.1 da qoladi (unit majburlaydi).
+1. `.env` (vaqtincha, sinov uchun):
+   ```
+   OPERATOR_ULASH=1
+   BOSH_OPERATOR_RAQAM=<sizning test telefoningiz, 9 raqam, masalan 901234567>
+   BOSH_OPERATOR_SOAT=00:00-23:59
+   ```
+   `sudo bash deploy/biolife/install.sh` (⚠ "GIPOTEZA" ogohlantirishi kutilgan), keyin `--reload`. Bot tunda "bosh operatorimiz bog'lanadi" deb ulamasa — u ish vaqtini ham tekshiryapti: vaqtincha `ISH_SOAT=00:00-23:59` ham qo'ying (sinovdan keyin qaytaring).
+2. Uchta terminal:
+   ```bash
+   asterisk -rvvv                                   # dialplan qadamlari (tunda boshqa qo'ng'iroqlar kam)
+   journalctl --namespace=biolife -u biolife-operator -f
+   watch -n1 'ls -l /var/lib/asterisk/calls_biolife/'
+   ```
+3. **A. Ulash (asosiy):** 1-test raqamidan qo'ng'iroq qiling → "bosh operator bilan gaplashmoqchiman". Bot o'tkazish iborasini aytadi → test telefoningiz jiringlaydi (CallerID — kompaniya raqami) → oling → ikkala tomon bir-birini eshitadi → go'shak.
+   Konsolda **kutilgan**:
+   - `Executing [s@biolife-bot:N] TryExec("PJSIP/biolife-in-…", "AudioSocket(…)")`;
+   - bot yopgach: `app_audiosocket.c: Failed to receive frame …` (POYDEVOR 2.5 — kutilgan), keyin **davom etadi**: `GotoIf(…STAT(e,…next)…)`, `Set(NEXT=…)`, `Set(BIOLIFE_RM=…)`, `Dial("PJSIP/biolife-in-…", "PJSIP/<raqam>@biolife-in,25")`, `Called PJSIP/<raqam>@biolife-in`, `… answered …`;
+   - `calls_biolife` da `.next` fayli Dial'dan **oldin** yo'qoladi.
+   **Gipoteza RAD ETILDI** belgisi: `TryExec` dan keyin darhol `Spawn extension (biolife-bot, s, N) exited non-zero` yoki faqat `h` extension (`.cause` yozildi), Dial qatori yo'q, test telefoni jiringlamaydi. Unda: `OPERATOR_ULASH=0`, `install.sh`, `--reload` va natijani yozing (ulash AMI `Redirect` bilan qayta loyihalanadi, POYDEVOR 2.10).
+4. **B. Javob yo'q:** yana qo'ng'iroq, ulashni so'rang, test telefonini **olmang** → `OPERATOR_JIRINGLASH_S` (25 s) dan keyin mijoz `operator_band` iborasini eshitadi va qo'ng'iroq tugaydi; guruhda `operator` murojaati bor.
+5. **C. Mijoz ibora paytida go'shak qo'yadi:** ulashni so'rang va ibora boshlanishi bilan go'shakni qo'ying → test telefoni **jiringlamaydi** (konsolda Dial yo'q, `h` ishladi).
+6. **D. Mijoz gapni davom ettiradi** (ibora aytilmay turib yana gapiring) → bot suhbatni davom ettiradi, `.next` o'chiriladi (`watch` oynasida yo'qoladi; QURILISH_REJASI §6.5), keyin oddiy xayrlashuvda Dial **yo'q**.
+7. **E. Oddiy qo'ng'iroq** (ulash so'ralmaydi) → bot xayrlashib yopadi, konsolda `GotoIf(…STAT…)` → `tugadi` → `Hangup()`; Dial yo'q. Bu `OPERATOR_ULASH=1` hamma qo'ng'iroqqa ta'sir qilishini tekshiradi.
+8. **F. Chiquvchi qo'ng'iroqda ulash** (`DIALER_YOQIQ=1` bo'lsa): `sun_dialer.py --sinov <test raqam>` → ko'targach ulashni so'rang → xuddi A kabi, faqat `biolife-chiquvchi` kontekstida.
+9. Natija jadvali (shu yerga yozing): sana, A-F natijasi, Asterisk versiyasi (`asterisk -rx "core show version"`).
+10. O'tgan bo'lsa: `.env` da haqiqiy `BOSH_OPERATOR_RAQAM` va `BOSH_OPERATOR_SOAT=08:00-17:00` (yoki egasi aytgan soat, `[?]` O1), `install.sh`, sokin paytda `--reload`. Bosh operator bilan bir marta kunduzi qisqa sinov.
 
-## 8. Yangilash va orqaga qaytarish
+| Sana | A ulash | B javob yo'q | C mijoz qo'ydi | D davom etdi | E oddiy | F chiquvchi | Kim |
+|---|---|---|---|---|---|---|---|
+| | | | | | | | |
 
-**Yangilash** (kod yoki `.env` o'zgargach):
+Eslatma: ulashda yozuv davom etadi (bosh operator bilan suhbat ham yoziladi). Ulangan qo'ng'iroq trunk'da 2 kanal oladi (3 tadan).
 
-```bash
-cd ~/kumush_nur && git pull
-sudo bash deploy/kumush/install.sh --dry-run
-sudo bash deploy/kumush/install.sh
-```
+## 10. Chiquvchi qo'ng'iroqlar (lidlar): sinov va yoqish
 
-Tartib: zaxira (`/root/zaxira/kumush_<vaqt>`, oxirgi 10 ta) → kod → sinovlar (o'tmasa eski kod qaytadi) → salom keshi (eski bot hali ishlayapti) → faol Kumush qo'ng'iroqlari tugashini kutish (10 daqiqagacha) → restart. Asterisk fayllari o'zgargan bo'lsa, oxirida `--reload` ni eslatadi.
+**Oldin:** T4 (chiquvchi ochiq, xalqaro blok **yozma**), 7-bo'limdagi kiruvchi sinovlar o'tgan.
 
-| Holat | Buyruq | Nima bo'ladi |
-|---|---|---|
-| Yangi versiya yomon | `sudo bash deploy/kumush/install.sh --orqaga` | oxirgi zaxiradagi kod, `/opt/kumushnur/.env`, unitlar, root skriptlari va Asterisk kumush fayllari qaytadi; bot qayta ishga tushadi. Ma'lumotlar (kumush.db, PostgreSQL) qaytmaydi (9-bo'lim) |
-| Bot liniyadan butunlay uzilsin | `sudo bash deploy/kumush/install.sh --ajratish`, keyin sokin paytda `--reload` | `#include` qatorlari izohga olinadi (zaxira bilan), Kumush servislari to'xtaydi. Sun va Adamari'ga tegilmaydi. Qayta ulash: `install.sh` |
-| Mijozlar darhol odamga tushsin | FreePhone portali (kompaniya) | ommaviy raqam yo'nalishini odam operatorlarga qaytarish (agar raqam shu portal orqali bo'lsa) |
+**Ma'lum muammo (dvigatel, `sunop/dialer.py`):** call-file `0644` bilan yoziladi. Asterisk bu serverda `asterisk` foydalanuvchisi sifatida ishlaydi va boshqa egadagi faylga `StartRetry:`/`Status:` qatorini yoza olmaydi → dialer 15 s dan keyin (mijoz hali jiringlayotganda) "xato" deydi va javobsizni ajrata olmaydi; keyin o'sha lidga 10 daqiqadan keyin qayta qo'ng'iroq qilishi mumkin. Tuzatish — dvigatelda bitta qator (`os.chmod(tmp_path, 0o664)`; deploy `tmp_biolife` ga `default:user:asterisk:rw` ACL qo'yadi). install.sh eski variantni ko'rsa ⚠ beradi. Tuzatilmaguncha `DIALER_YOQIQ=1` qilmang.
 
-To'liq olib tashlash (faqat qaror qilinsa, qo'lda): `install.sh --ajratish` va `--reload`, keyin `systemctl disable --now 'kumush-*'`, `rm /etc/systemd/system/kumush-*`, `rm /usr/local/sbin/kumush-* /etc/sudoers.d/kumush-health`, `/etc/asterisk/*_kumush.conf` va `#include` qatorlari, `sudo -u postgres dropdb kumush_nur && sudo -u postgres dropuser kumush_app`, `userdel kumush`, `/opt/kumushnur`. Oldin zaxirani o'zingizga ko'chirib oling.
+1. Dialerni **pauzada** yoqish (navbatdagi lidlarga darhol qo'ng'iroq ketmasin):
+   ```bash
+   sudo -u biolife touch /opt/biolife/data/dialer_pauza
+   # .env: DIALER_YOQIQ=1   (CALLERID kerak bo'lsa — faqat raqam)
+   sudo bash deploy/biolife/install.sh          # spool ACL; dialer --reload dan keyin yoqiladi
+   sudo bash deploy/biolife/install.sh --reload # biolife-chiquvchi yuklanadi, biolife-dialer ishga tushadi (pauzada)
+   journalctl --namespace=biolife -u biolife-dialer -n 20     # "pauza (data/dialer_pauza bor)"
+   ```
+2. **Sinov qo'ng'irog'i** (ish vaqtidan qat'i nazar, bitta, qayta urinishsiz) — test raqamingizga:
+   ```bash
+   cd /opt/biolife && sudo -u biolife venv/bin/python sun_dialer.py --sinov 901234567 Sinov
+   ```
+   Kutilgan: telefoningiz jiringlaydi, ekranda kompaniya raqami (`CALLERID`); olasiz → bot o'zi gap boshlaydi (lid konteksti bilan); suhbat; go'shak → chiqishda `natija: gaplashildi`. `ls -l /var/spool/asterisk/outgoing_done/biolife_*` → oxirgi qator `Status: Completed`; dashboard → Qo'ng'iroqlar (`out`), yozuv bor.
+   Muammo belgilari: `natija: xato` ~15 s da, telefon hali jiringlayapti → yuqoridagi `0644` muammosi; `asterisk -rvvv` da `603 Decline` → CallerID (T4, `CALLERID`); `404`/`484` → raqam formati (`DIAL_FORMAT={raqam9}`, 998... utel'da boshqa abonentga ketadi — POYDEVOR 2.9); `403` → utel'da chiquvchi yopiq (T4); telefon jiringlamaydi, `outgoing` da fayl qolib ketdi → `getfacl /var/spool/asterisk/outgoing` (biolife rwx) va Asterisk ishlayaptimi.
+3. Javob bermaslik sinovi: yana `--sinov`, telefonni olmang → `natija: javobsiz` (`DIALER_JIRINGLASH_S`=40 s dan keyin).
+4. Haqiqiy lidlar: dashboard → Lidlar (qo'lda yoki CSV) yoki sayt formasi `POST /api/lid`. Ish vaqti `DIALER_SOAT=09:00-17:00` `[?]` L4. Pauzani olib tashlang:
+   ```bash
+   sudo -u biolife rm /opt/biolife/data/dialer_pauza
+   ```
+5. To'xtatish: `touch .../dialer_pauza` (darhol, servis ishlab turadi) yoki `.env` da `DIALER_YOQIQ=0` + `install.sh` (servis o'chadi, spool ACL olib tashlanadi).
 
-## 9. Zaxira va tiklash
+## 11. Qo'ng'iroq yozuvlari
 
-Har kuni 03:30 (Toshkent): `data/kumush.db` (qo'ng'iroqlar, murojaatlar), PostgreSQL `kumush_nur` (katalog, tarkib), `data/katalog.json` va `specs_*.json` (ichki `data_json.tar` da) → `/var/backups/kumushnur/kumush_YYYYmmdd_HHMM.tar.age` (0600, 14 kun).
+- Har qo'ng'iroq (kiruvchi va chiquvchi): `/var/spool/asterisk/monitor/biolife/<uuid>.wav` (ikkala tomon bitta faylda, 8 kHz). Papka `asterisk:biolife 2750`, default ACL `other::---`: fayllar `-rw-r----- asterisk biolife`. Bot yozuvga tegmaydi; dashboard faqat o'qiydi (`systemd`: faqat shu papka, faqat o'qish uchun).
+- Tekshiruv: `ls -l /var/spool/asterisk/monitor/biolife | tail`; dashboard → Qo'ng'iroqlar → tinglash; `sudo -u sunop ls /var/spool/asterisk/monitor/biolife` → `Permission denied` (Kumush/Adamari foydalanuvchilari ham).
+- Saqlash: `YOZUV_SAQLASH_KUN` (standart 30) dan eskilari har kuni 04:50 o'chiriladi (`biolife-yozuv-tozalash`, `asterisk` sifatida; o'chira olmasa — Telegram ogohlantirish). Yozuvlar tungi zaxiraga **kirmaydi**. Muddatni o'zgartirish: `.env` → `install.sh`.
+- **Ochiq savol (SAVOLLAR P4):** mijozga "suhbat sifat uchun yozib olinadi" deb aytilishi kerakmi (qonun va kompaniya siyosati) va necha kun saqlanadi — egasi hal qiladi. Hozir bot buni aytmaydi; kerak bo'lsa salom matniga qo'shiladi (bot tomoni, W1).
+- `MixMonitor` yozuvi ulashda ham davom etadi (bosh operator ovozi ham yoziladi).
 
-Zaxirada transkriptlar, mijoz raqamlari va murojaatlar bor — **shifrlash majburiy**: `KUMUSH_BACKUP_AGE_RECIPIENT` bo'sh bo'lsa `install.sh` o'tmaydi va zaxira yozilmaydi (ongli istisno: `KUMUSH_BACKUP_SHIFRSIZ=1`, tavsiya etilmaydi). Zaxira skripti (root) sozlamani kumush yoza oladigan `.env` dan emas, `install.sh` yozgan `/etc/kumushnur/backup.env` (root 0600) dan oladi; kumush fayllarini kumush sifatida o'qiydi.
+## 12. Zaxira va tiklash
+
+Har kuni 03:45 (Toshkent): `data/biolife.db` (qo'ng'iroqlar jurnali, buyurtmalar, murojaatlar, lidlar navbati) va `data/chiquvchi.csv` (bo'lsa) → `/var/backups/biolife/biolife_YYYYmmdd_HHMM.tar.age` (0600, 14 kun). Yozuvlar kirmaydi.
+
+Zaxirada raqamlar, manzillar va transkriptlar bor — **shifrlash majburiy**: `BIOLIFE_BACKUP_AGE_RECIPIENT` bo'sh bo'lsa `install.sh` o'tmaydi va zaxira yozilmaydi (ongli istisno: `BIOLIFE_BACKUP_SHIFRSIZ=1`, tavsiya etilmaydi). Zaxira skripti (root) sozlamani biolife yoza oladigan `.env` dan emas, `install.sh` yozgan `/etc/biolife/backup.env` (root 0600) dan oladi; biolife fayllarini biolife sifatida o'qiydi.
 
 **Shifrlash kaliti (bir marta, o'z kompyuteringizda, serverda EMAS):**
 
 ```bash
-age-keygen -o kumush_zaxira.key        # "Public key: age1..." qatorini .env ga: KUMUSH_BACKUP_AGE_RECIPIENT=age1...
+age-keygen -o biolife_zaxira.key        # "Public key: age1..." qatorini .env ga: BIOLIFE_BACKUP_AGE_RECIPIENT=age1...
 ```
 
-`kumush_zaxira.key` ni xavfsiz joyda saqlang (va ikkinchi nusxa, masalan USB). Kalitsiz zaxirani ochib bo'lmaydi. Shifrlangan zaxiraga `.env` ham kiradi; shifrsiz zaxiraga kirmaydi.
+`biolife_zaxira.key` ni xavfsiz joyda saqlang (va ikkinchi nusxa). Kalitsiz zaxirani ochib bo'lmaydi. Shifrlangan zaxiraga `.env` ham kiradi.
 
-**Serverdan tashqariga nusxa** (server o'chsa zaxira ham yo'qolmasin), boshqa kompyuterdan har kuni:
+**Serverdan tashqariga nusxa**, boshqa kompyuterdan har kuni: `rsync -a root@<server>:/var/backups/biolife/ ~/biolife_zaxira/`
 
-```bash
-rsync -a root@<server>:/var/backups/kumushnur/ ~/kumush_zaxira/
-```
-
-**Tiklash** (bir marta sinab ko'ring):
-
-Yopiq kalit serverga **ko'chirilmaydi**: shifrlangan fayl o'z kompyuteringizda ochiladi va ochilgan mazmun SSH orqali serverga oqib boradi:
+**Tiklash** (bir marta sinab ko'ring; yopiq kalit serverga ko'chirilmaydi):
 
 ```bash
-# o'z kompyuteringizda (kumush_zaxira.key shu yerda):
-ssh root@<server> cat /var/backups/kumushnur/kumush_20261016_0330.tar.age \
-  | age -d -i kumush_zaxira.key \
+# o'z kompyuteringizda:
+ssh root@<server> cat /var/backups/biolife/biolife_20261021_0345.tar.age \
+  | age -d -i biolife_zaxira.key \
   | ssh root@<server> 'umask 077; mkdir -p /root/tiklash && tar -x -C /root/tiklash'
 # serverda:
 cd /root/tiklash
-[ -f data_json.tar ] && tar -xf data_json.tar        # katalog.json, specs_*.json
-systemctl stop kumush-operator kumush-dashboard kumush-sync.timer
-rm -f /opt/kumushnur/data/kumush.db-wal /opt/kumushnur/data/kumush.db-shm     # eski bazaning WAL fayllari aralashmasin
-install -o kumush -g kumush -m 640 kumush.db /opt/kumushnur/data/kumush.db
-sudo -u postgres pg_restore --clean --if-exists -d kumush_nur kumush_nur.pgdump
-install -o kumush -g kumush -m 640 katalog.json /opt/kumushnur/data/katalog.json
-systemctl start kumush-operator kumush-dashboard kumush-sync.timer
+systemctl stop biolife-dialer biolife-operator biolife-dashboard
+rm -f /opt/biolife/data/biolife.db-wal /opt/biolife/data/biolife.db-shm     # eski bazaning WAL fayllari aralashmasin
+install -o biolife -g biolife -m 640 biolife.db /opt/biolife/data/biolife.db
+systemctl start biolife-operator biolife-dashboard
+systemctl is-enabled --quiet biolife-dialer && systemctl start biolife-dialer
 ```
 
-## 10. Legacy-host gate (umumiy server izolyatsiyasi)
+## 13. Legacy-host gate (umumiy server izolyatsiyasi)
 
-`sudo bash deploy/kumush/install.sh --tekshir` va [deploy/kumush/legacy_host_gate.md](deploy/kumush/legacy_host_gate.md): `id kumush` (faqat kumush guruhi), `ls -l` (huquqlar), `ss -ltnp` (9095 va 8095 faqat 127.0.0.1 da), `sudo -u kumush cat /opt/sunhightech/.env > /dev/null` → `Permission denied` bo'lishi shart va aksincha (Sun/Adamari foydalanuvchisi Kumush `.env` va SIP parolini o'qiy olmaydi). Qo'shimcha: Sun/Adamari foydalanuvchilari `adm` / `systemd-journal` guruhida emas (Kumush journal'i), Asterisk CLI soketi guruhida emas va `/var/spool/asterisk/outgoing` ga yoza olmaydi (Kumush liniyasidan chiquvchi qo'ng'iroq yo'li); ufw'da 5060 hammaga ochiq emas. Har o'rnatishdan, `--reload` dan va Sun/Adamari yangilanishidan keyin.
+`sudo bash deploy/biolife/install.sh --tekshir` va [legacy_host_gate.md](deploy/biolife/legacy_host_gate.md): `id biolife` (faqat biolife guruhi), huquqlar (kod, `.env`, SIP fayli 0400, qo'ng'iroq va yozuv papkalari), 9096/8096 faqat 127.0.0.1 da, biolife Sun/Kumush/Adamari `.env` va SIP parollarini o'qiy olmaydi va aksincha (yozuvlar ham), boshqa foydalanuvchilar `adm`/`systemd-journal` va Asterisk CLI guruhida emas. Har o'rnatishdan, `--reload` dan va boshqa tenant yangilanishidan keyin.
 
-AudioSocket porti (127.0.0.1:9095) parolsiz: shu serverdagi istalgan lokal foydalanuvchi soxta "qo'ng'iroq" ochib VoiceLab kreditini sarflashi mumkin (Sun'ning 9093 porti ham shunday). Xost siyosati — egasining qarori (`[?] egasi tasdiqlaydi`); tavsiya (nftables, faqat root, asterisk va kumush ulana oladi):
+**Toll-fraud:** Biolife trunk'ida chiquvchi bor. Asterisk CLI soketi va `/var/spool/asterisk/outgoing` ga yoza oladigan har kim (Sun dialeri `sunspool` guruhi orqali — `--tekshir` ⚠ ko'rsatadi) `biolife-in` dan ham qo'ng'iroq qila oladi: bu umumiy Asterisk'ning tabiati. Oxirgi to'siq — utel'dagi xalqaro blok (T4, yozma).
+
+AudioSocket porti (127.0.0.1:9096) parolsiz: shu serverdagi istalgan lokal foydalanuvchi soxta "qo'ng'iroq" ochib VoiceLab kreditini sarflashi mumkin. Tavsiya (egasining qarori, `[?]`):
 
 ```bash
-nft add table inet kumush
-nft add chain inet kumush out '{ type filter hook output priority 0; }'
-nft add rule inet kumush out ip daddr 127.0.0.1 tcp dport 9095 meta skuid != '{ 0, asterisk, kumush }' reject
+nft add table inet biolife
+nft add chain inet biolife out '{ type filter hook output priority 0; }'
+nft add rule inet biolife out ip daddr 127.0.0.1 tcp dport 9096 meta skuid != '{ 0, asterisk, biolife }' reject
 ```
 
-## 11. Muammolar
+## 14. Loglar va kundalik tekshiruv
+
+| Nima | Buyruq |
+|---|---|
+| bot logi | `journalctl --namespace=biolife -u biolife-operator -f` (alohida journal, 30 kun / 500 MB: raqam, manzil va suhbat umumiy journal'ga tushmaydi) |
+| dialer | `journalctl --namespace=biolife -u biolife-dialer -n 50` |
+| sog'liq (hozir) | `sudo -u biolife /opt/biolife/venv/bin/python /opt/biolife/deploy/biolife/biolife_health.py --dry-run` |
+| sog'liq (oxirgi) | `cat /opt/biolife/data/health.json` |
+| timerlar | `systemctl list-timers 'biolife-*'` |
+| SIP kuzatuvchi | `journalctl -u biolife-watchdog -n 20`; `asterisk -rx "pjsip show registrations"` |
+| Asterisk | `grep BIOLIFE /var/log/asterisk/messages*`; `asterisk -rx "core show channels"` |
+| yozuvlar tozalash | `journalctl -u biolife-yozuv-tozalash -n 5` |
+| zaxira | `journalctl -u biolife-backup -n 20`; `ls -l /var/backups/biolife` |
+| dashboard | `journalctl --namespace=biolife -u biolife-dashboard -n 50` |
+
+Avtomatik ogohlantirishlar (Telegram, `[Biolife]`): bot porti yopiq, bot qotgan (restart), crash-loop, `biolife-in` 270 s dan ko'p ro'yxatdan o'tmagan, SIP login/parol rad etildi, VoiceLab ishlamayapti, RAM/disk, dialer to'xtadi (yoqilgan bo'lsa), zaxira yoki yozuv tozalash xato bilan tugadi, guruhga xabar yuborilmadi.
+
+`biolife-watchdog` umumiy serverda **hech qachon** Asterisk'ni restart qilmaydi (u Sun, Kumush va Adamari qo'ng'iroqlarini ham uzadi): faqat `pjsip send register biolife-in` va ogohlantirish.
+
+### Dashboard'ga kirish (SSH tunnel)
+
+```bash
+ssh -N -L 8096:127.0.0.1:8096 <foydalanuvchi>@<server>
+# brauzerda: http://localhost:8096
+```
+
+nginx + TLS (boshqa xodimlarga, `[?]` D1): Kumush'dagidek alohida `server` bloki (`proxy_pass http://127.0.0.1:8096;`, faqat ofis IP'lari, HSTS), keyin `.env` ga `DASHBOARD_COOKIE_SECURE=1` va `DASHBOARD_PROXY=1` (faqat shu nginx bloki bo'lsa), `install.sh`.
+
+## 15. Yangilash, orqaga qaytarish, ajratish
+
+**Yangilash** (kod yoki `.env` o'zgargach):
+
+```bash
+cd ~/biolife && git pull
+sudo bash deploy/biolife/install.sh --dry-run
+sudo bash deploy/biolife/install.sh
+```
+
+Tartib: zaxira (`/root/zaxira/biolife_<vaqt>`, oxirgi 10 ta) → kod → sinovlar (o'tmasa eski kod qaytadi) → salom keshi (eski bot hali ishlayapti) → dialer to'xtaydi → faol Biolife qo'ng'iroqlari tugashini kutish (10 daqiqagacha) → restart. Asterisk fayllari o'zgargan bo'lsa, oxirida `--reload` ni eslatadi (dialer ham o'shanda yoqiladi).
+
+| Holat | Buyruq | Nima bo'ladi |
+|---|---|---|
+| Yangi versiya yomon | `sudo bash deploy/biolife/install.sh --orqaga` | oxirgi zaxiradagi kod, `/opt/biolife/.env`, unitlar, root skriptlari va Asterisk biolife fayllari qaytadi; bot, dashboard (va yoqilgan bo'lsa dialer) qayta ishga tushadi. Ma'lumotlar (biolife.db) va yozuvlar qaytmaydi (12-bo'lim). Asterisk fayllari qaytgan bo'lsa — `--reload` |
+| Bot liniyadan butunlay uzilsin | `sudo bash deploy/biolife/install.sh --ajratish`, keyin sokin paytda `--reload` | avval dialer to'xtaydi va spool ACL olinadi, `#include` qatorlari izohga olinadi (zaxira bilan), Biolife servislari va timerlari to'xtaydi. Sun, Kumush va Adamari'ga tegilmaydi. Qayta ulash: `install.sh` |
+| Mijozlar darhol odamga tushsin | utel / kompaniya | reklama raqami yo'nalishini odam operatorlarga qaytarish (T1) |
+
+To'liq olib tashlash (faqat qaror qilinsa, qo'lda): `--ajratish` va `--reload`, keyin `systemctl disable --now 'biolife-*'`, `rm /etc/systemd/system/biolife-*` (va `biolife-yozuv-tozalash.service.d`), `rm /usr/local/sbin/biolife-* /etc/sudoers.d/biolife-health /etc/systemd/journald@biolife.conf`, `/etc/asterisk/*_biolife.conf` va `#include` qatorlari, `setfacl -x u:biolife /var/spool/asterisk/outgoing /var/spool/asterisk/outgoing_done`, `userdel biolife`, `/opt/biolife`, `/etc/biolife`, `/var/lib/asterisk/calls_biolife`, `/var/spool/asterisk/tmp_biolife`, yozuvlar papkasi. Oldin zaxirani o'zingizga ko'chirib oling.
+
+## 16. Muammolar
 
 | Belgi | Sabab | Nima qilish |
 |---|---|---|
-| install.sh: `ALERT_TG_TOKEN va ALERT_TG_CHAT yo'q` | Telegram sozlanmagan | 2-bo'lim; chetlab o'tish yo'q |
-| `port 9095 band` | boshqa dastur | `ss -ltnp \| grep 9095`; `.env` da boshqa `BRIDGE_PORT` (9092-9094 emas) |
-| `[transport-udp] transport topilmadi` | Sun/Adamari transporti boshqa nomda | `grep -n 'type=transport' -B3 /etc/asterisk/pjsip*.conf`, nomini `SIP_TRANSPORT` ga |
-| `shu SIP akkauntni allaqachon ro'yxatdan o'tkazmoqda` | xuddi shu login boshqa trunk'da | bitta akkaunt — bitta joy; Uztelecom'dan alohida akkaunt |
-| `identify o'chirildi` | softswitch IP Sun/Adamari bilan umumiy | normal (kiruvchi `line` belgisi orqali); `SIP_USUL=ip` bu holatda ishlamaydi |
-| `kumush-in Rejected` | login/parol | `.env`, keyin install.sh va `--reload`; tez-tez urinmang |
-| qo'ng'iroq kelmaydi, registratsiya bor | Uztelecom INVITE'ni boshqa joyga yuboryapti, firewall, ikkinchi registratsiya | `asterisk -rx "pjsip set logger on"` (qisqa vaqt), ufw/hosting firewall, boshqa qurilmalar |
-| bot javob beradi, lekin raqam bo'sh | caller ID yoqilmagan | Uztelecom (3-bo'lim) |
-| ulandi va darhol uzildi | bot porti yopiq | `systemctl status kumush-operator`, `journalctl --namespace=kumush -u kumush-operator -n 50` |
-| narx aytmaydi | katalog bo'sh yoki eski | `journalctl --namespace=kumush -u kumush-sync -n 50`, `ls -l /opt/kumushnur/data/katalog.json` |
-| `kamayish himoyasi` (sync xato) | OX ro'yxati keskin qisqardi (yarim javob yoki haqiqatan ko'p mol o'chirildi) | eski katalog saqlanadi; haqiqiy bo'lsa: `sudo -u kumush /opt/kumushnur/venv/bin/python sync_ox.py --force` (crit alert keladi). Bot keyingi snapshot ham shu hajmda bo'lsa uni oladi |
-| `sinovlar o'tmadi` | kod xatosi | install.sh eski kodni qaytargan; log yo'li chiqishda. Favqulodda: `sudo KUMUSH_SINOVSIZ=1 bash deploy/kumush/install.sh` |
-| `commit qilinmagan o'zgarishlar bor` | serverda qo'lda tahrir | commit/stash; favqulodda `KUMUSH_MAJBUR=1` |
-| `sozlamalar.env bor` | Sun usulidagi fayl | Kumush'da hammasi `.env` da: qiymatlarni ko'chirib, faylni o'chiring |
+| `ALERT_TG_TOKEN va ALERT_TG_CHAT yo'q` | Telegram sozlanmagan | 3-bo'lim; chetlab o'tish yo'q |
+| `⚠ GURUH_TG_TOKEN/GURUH_TG_CHAT bo'sh` | guruh sozlanmagan | buyurtmalar faqat dashboard'da; 3-bo'lim |
+| `⚠ SIP_IN_USER hali namuna` | `.env` da `<...>` qolgan | anketadagi loginni yozing |
+| `port 9096 band` | boshqa dastur | `ss -ltnp \| grep 9096`; `.env` da boshqa `BRIDGE_PORT` (9092-9095 emas) |
+| `DIAL_FORMAT=998{raqam9} — utel'da faqat {raqam9}` | utel'da 998... boshqa abonentga tushgan (POYDEVOR 2.9) | `DIAL_FORMAT={raqam9}` |
+| `CallerID raqami yo'q ... 603` | `CALLERID` bo'sh va login raqam emas | `CALLERID=<raqam>` (T4) |
+| `BOSH_OPERATOR_RAQAM aniq 9 raqam` | 998..., + yoki bo'sh joy | 9 raqam, masalan `901234567` |
+| `[transport-udp] transport topilmadi` | transport boshqa nomda | `grep -n 'type=transport' -B3 /etc/asterisk/pjsip*.conf`, nomini `SIP_TRANSPORT` ga |
+| `shu SIP akkauntni allaqachon ro'yxatdan o'tkazmoqda` | xuddi shu login boshqa trunk'da | bitta akkaunt — bitta joy (T3) |
+| `identify o'chirildi` | utel softswitch IP'si Adamari/Kumush bilan umumiy | normal (kiruvchi `line` orqali); `SIP_USUL=ip` bu holatda ishlamaydi |
+| `biolife-in Rejected` | login/parol | `.env` (T2), keyin `install.sh` va `--reload`; tez-tez urinmang |
+| qo'ng'iroqlar goh botga, goh boshqa joyga | ikkinchi registratsiya | T3 |
+| qo'ng'iroq kelmaydi, registratsiya bor | 55 500 25 55 yo'naltirilmagan, firewall | T1, T5; `asterisk -rx "pjsip set logger on"` (qisqa vaqt) |
+| bot javob beradi, raqam bo'sh | caller ID yoqilmagan | utel |
+| ulandi va darhol uzildi | bot porti yopiq | `systemctl status biolife-operator`, `journalctl --namespace=biolife -u biolife-operator -n 50` |
+| yozuv yo'q | `app_mixmonitor` yo'q yoki papka huquqi | `asterisk -rx "module show like mixmonitor"`; `ls -ld /var/spool/asterisk/monitor/biolife` (asterisk:biolife 2750) |
+| dashboard yozuvni ochmaydi | fayl `other` bilan, guruh o'qiy olmaydi | `getfacl -p /var/spool/asterisk/monitor/biolife` (`default:group::r--`); `install.sh` |
+| dialer: `natija: xato` ~15 s da | call-file 0644 (10-bo'lim) | dvigatel tuzatishi; `getfacl /var/spool/asterisk/tmp_biolife` |
+| ulash: test telefoni jiringlamaydi | gipoteza rad etildi (9-bo'lim) yoki raqam mos emas | konsol; `BOSH_OPERATOR_RAQAM` = bot yozgan raqam |
+| `sinovlar o'tmadi` | kod xatosi | install.sh eski kodni qaytargan; log yo'li chiqishda. Favqulodda: `sudo BIOLIFE_SINOVSIZ=1 bash deploy/biolife/install.sh` |
+| `commit qilinmagan o'zgarishlar bor` | serverda qo'lda tahrir | commit/stash; favqulodda `BIOLIFE_MAJBUR=1` |
+| `sozlamalar.env bor` | Sun usulidagi fayl | hammasi `.env` da: qiymatlarni ko'chirib, faylni o'chiring |
 
-## 12. Ochiq savollar (o'rnatishga ta'siri)
+## 17. Ochiq savollar (o'rnatishga ta'siri)
 
 | Savol | Hozirgi xavfsiz standart |
 |---|---|
-| T1-T5: Uztelecom SIP varaqasi, kanallar, server IP, boshqa registratsiyalar | SIP bo'sh: Asterisk qismi o'tkaziladi; varaqa kelgach `.env` → install.sh → `--reload` |
-| T6: ish vaqtidan tashqari | o'rnatish tomonida cheklov yo'q: Asterisk har kiruvchi qo'ng'iroqni botga beradi; bot nima deyishi — bot sozlamasi `[?] egasi tasdiqlaydi` |
-| K1: OX token | `kumush-sync.timer` o'chiq; Excel rejimi mumkin |
-| M1: tarkib manbalari | `KUMUSH_SPECS_YOQIQ=0` (timer o'chiq) |
-| O2: VoiceLab akkaunti | `.env` dagi kalit; Sun bilan bir akkaunt bo'lsa limit umumiy |
+| T1-T6 (2-bo'lim) | T1-T3, T6 hal bo'lmaguncha `--reload` yo'q |
+| T4: chiquvchi, CallerID, xalqaro blok | `DIALER_YOQIQ=0`, `OPERATOR_ULASH=0` |
+| O1: bosh operator raqami, soati, jonli ulashmi | `OPERATOR_ULASH=0` (murojaat + guruh); ulash faqat 9-bo'limdagi sinovdan keyin |
+| P4: yozuv necha kun, mijozga aytiladimi | 30 kun; aytilmaydi (egasi qarori) |
+| L3: Telegram guruh, unda kimlar bor | `GURUH_TG_*` bo'sh bo'lsa — faqat dashboard |
+| L4: chiquvchi soatlari, urinishlar | 09:00-17:00 har kuni, 3 urinish, 1 soat oraliq |
 | D1: dashboard'ni kim ko'radi | faqat SSH tunnel; nginx+TLS ixtiyoriy |
-| T7: Uztelecom chiquvchi/xalqaro blok | `--reload` dan oldin majburiy; trunk'da aor yo'q, `SIP_BYE_AUTH=0`, `identify_by=ip` |
-| S3, D2: Telegram chatlar | ogohlantirish chati majburiy; menejer chati bo'sh bo'lsa so'rovlar faqat dashboard'da |
+| AudioSocket porti parolsiz (13-bo'lim) | nftables — egasining qarori |

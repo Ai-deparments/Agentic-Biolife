@@ -1,4 +1,4 @@
-/* KUMUSH NUR dashboard: oddiy, tashqi shrift va CDN yo'q */
+/* Biolife — AI operator dashboard: oddiy, tashqi shrift va CDN yo'q */
 :root {
   --fon: #f6f7f9; --karta: #fff; --matn: #1d2329; --xira: #66707a; --chiziq: #dde1e6;
   --asosiy: #1f5fa8; --yashil: #1e7d43; --sariq: #a86b00; --qizil: #b3261e;
@@ -90,11 +90,24 @@ td.bosh, p.bosh { color: var(--xira); text-align: center; padding: 16px; }
 .holat-forma label:nth-of-type(2) { flex: 1 1 320px; }
 .holat-forma textarea { width: 100%; }
 
-.mahsulot { background: var(--karta); border: 1px solid var(--chiziq); border-radius: 6px; padding: 10px 12px; margin: 10px 0; }
-.mahsulot.nofaol { opacity: .7; }
-.mahsulot table { border: none; }
-.qaror { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.qaror input { flex: 1 1 240px; }
+.b-yangi { border-color: var(--asosiy); color: var(--asosiy); }
+.b-tasdiqlandi { border-color: var(--sariq); color: var(--sariq); }
+.b-yetkazildi { border-color: var(--yashil); color: var(--yashil); }
+.b-bekor { color: var(--xira); text-decoration: line-through; }
+.l-navbatda, .l-qayta, .l-terilmoqda { border-color: var(--asosiy); color: var(--asosiy); }
+.l-gaplashildi { border-color: var(--yashil); color: var(--yashil); }
+.l-javobsiz { border-color: var(--sariq); color: var(--sariq); }
+.l-xato { border-color: var(--qizil); color: var(--qizil); }
+.belgi.kutadi { border-color: var(--qizil); color: var(--qizil); font-weight: 600; }
+.tg-ok { color: var(--yashil); }
+.tg-xato { color: var(--qizil); font-weight: 600; }
+.pul, td.pul { text-align: right; white-space: nowrap; }
+.jami-qator { margin: 6px 0 12px; }
+.jami-qator b { font-size: 1.1rem; }
+.ogoh.qizil { border-color: var(--qizil); background: color-mix(in srgb, var(--qizil) 12%, var(--karta)); font-weight: 600; }
+.forma-blok { background: var(--karta); border: 1px solid var(--chiziq); border-radius: 6px; padding: 10px 12px;
+              margin: 10px 0; }
+audio { width: 100%; max-width: 520px; }
 
 .login { max-width: 360px; margin: 10vh auto; background: var(--karta); border: 1px solid var(--chiziq);
          border-radius: 8px; padding: 24px; }
@@ -103,5 +116,8 @@ td.bosh, p.bosh { color: var(--xira); text-align: center; padding: 16px; }
 
 @media (max-width: 640px) {
   table.kv th { width: auto; }
+  main { padding: 10px; }
+  .filtr label, .filtr input, .filtr select { width: 100%; }
+  .top nav a { padding: 6px 10px; }
   .suhbat li { max-width: 100%; }
 }

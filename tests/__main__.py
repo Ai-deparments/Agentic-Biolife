@@ -86,10 +86,13 @@ os.environ.update({
     "HTTP2": "0", "VL_SALOM_TEZLIK": "1", "VL_SALOM_PAUZA_MS": "0", "VL_SALOM_BOSH_MS": "0", "VL_TTS_POOL": "2",
     "VL_TTS_VOICE": "", "VL_TTS_VOICE_RU": "", "VL_XOTIRA": "1", "VL_XOTIRA_DAQIQA": "30",
     "OPERATOR": "gemini",          # eski sinovlar soxta Gemini bilan; test_vl VoiceLab dvigatelini o'zi chaqiradi
-    # KUMUSH: katalog, murojaat va ROP sozlamalari — sinov papkasida, haqiqiy Telegram'siz
-    "KATALOG_SNAPSHOT": os.path.join(TMP, "data", "katalog.json"), "B2B_TG_TOKEN": "", "B2B_TG_CHAT": "",
-    "ROP_ISMI": "", "ROP_ISMI_RU": "", "ROP_PAUZA_SECS": "0.3", "OPERATOR_ISMI_RU": "", "TILLAR": "uz,ru",
-    "QOLDIQ_SONI": "0", "KOMPANIYA_NOMI": "KUMUSH NUR",
+    # BIOLIFE: buyurtma, murojaat, guruh va bosh operator sozlamalari — sinov papkasida, haqiqiy Telegram'siz
+    "GURUH_TG_TOKEN": "", "GURUH_TG_CHAT": "", "OPERATOR_ULASH": "0", "BOSH_OPERATOR_RAQAM": "",
+    "LID_API_TOKEN": "", "OPERATOR_ISMI_RU": "", "TILLAR": "uz", "KOMPANIYA_NOMI": "Biolife",
+    "BRAND_OGZAKI": "Biolayf", "BRAND_OGZAKI_RU": "Биолайф", "BONUS_KARRALI": "0", "ISH_SOAT": "08:00-17:00",
+    "ISH_KUNLARI": "1-7", "BOSH_OPERATOR_SOAT": "08:00-17:00", "DAM_OLISH_KUNLARI": "", "ROP_PAUZA_SECS": "0.3",
+    "MAHSULOTLAR_JSON": "", "YOZUV_DIR": os.path.join(TMP, "yozuv"),
+    "BUYURTMA_TASDIQ_SECS": "0",   # ssenariyli sinovlar tasdiqni darhol yuboradi; himoyaning o'zi alohida sinaladi
 })
 for d in ("data", "calls", "cache", "logs"):
     os.makedirs(os.path.join(TMP, d), exist_ok=True)
@@ -97,11 +100,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 MODULES = ["test_tarmoq", "test_matn", "test_sozlash", "test_asterisk", "test_odoo", "test_dialer", "test_health",
            "test_live", "test_crm_live", "test_vl"]
-# KUMUSH: tests/ dagi boshqa test_*.py modullari ham (katalog, sync, dashboard ...) — ro'yxatga qo'lda yozish shart emas
+# tests/ dagi boshqa test_*.py modullari ham (biolife, deploy, dashboard ...) — ro'yxatga qo'lda yozish shart emas
 MODULES += sorted(n[:-3] for n in os.listdir(os.path.dirname(os.path.abspath(__file__)))
                   if n.startswith("test_") and n.endswith(".py") and n[:-3] not in MODULES)
-MODULES += ["test_dashboard"]                         # KUMUSH W4: dashboard (alohida qator — to'qnashuvsiz)
-MODULES = list(dict.fromkeys(MODULES))                # KUMUSH: avto-topilgan + qo'lda yozilgan — har biri bir marta
+MODULES += ["test_dashboard"]                         # W2: dashboard (alohida qator — to'qnashuvsiz)
+MODULES = list(dict.fromkeys(MODULES))                # avto-topilgan + qo'lda yozilgan — har biri bir marta
 SKIP_OK = os.getenv("SINOV_SKIP_OK", "0") == "1"      # 1 — import qilinmagan modul xato hisoblanmaydi
 
 

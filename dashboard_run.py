@@ -1,11 +1,12 @@
 """
-KUMUSH NUR dashboard serveri (FastAPI + uvicorn). Bot jarayonidan alohida ishlaydi.
+Biolife — AI operator dashboard serveri (FastAPI + uvicorn). Bot jarayonidan alohida ishlaydi.
 
-    python dashboard_run.py                  # DASHBOARD_HOST:DASHBOARD_PORT (standart 127.0.0.1:8095)
+    python dashboard_run.py                  # DASHBOARD_HOST:DASHBOARD_PORT (standart 127.0.0.1:8096)
     python dashboard_run.py --parol-hash     # parolni so'raydi va .env uchun DASHBOARD_PAROL_HASH qatorini chiqaradi
-    python dashboard_run.py --host 127.0.0.1 --port 8095
+    python dashboard_run.py --host 127.0.0.1 --port 8096
 
-.env: DASHBOARD_USER, DASHBOARD_PAROL_HASH (majburiy), DASHBOARD_COOKIE_SECURE=1 (HTTPS orqasida),
+.env: DASHBOARD_USER, DASHBOARD_PAROL_HASH (majburiy), DASHBOARD_COOKIE_SECURE=1 (HTTPS orqasida), LID_API_TOKEN
+(POST /api/lid uchun; bo'sh bo'lsa o'chiq), YOZUV_DIR (qo'ng'iroq yozuvlari),
 DASHBOARD_SESSIYA_SOAT (standart 8). Tashqaridan faqat nginx (HTTPS) yoki SSH tunnel orqali kiring.
 """
 
@@ -36,7 +37,7 @@ def parol_hash_cli() -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="KUMUSH NUR dashboard")
+    ap = argparse.ArgumentParser(description="Biolife — AI operator dashboard")
     ap.add_argument("--parol-hash", action="store_true", help="parol hash'ini yaratish (.env uchun)")
     ap.add_argument("--host", default=None)
     ap.add_argument("--port", type=int, default=None)
@@ -52,9 +53,9 @@ def main() -> int:
     s = Sozlama.muhitdan()
     host = a.host or os.getenv("DASHBOARD_HOST", "127.0.0.1").strip() or "127.0.0.1"
     try:
-        port = a.port or int(os.getenv("DASHBOARD_PORT", "8095").strip() or 8095)
+        port = a.port or int(os.getenv("DASHBOARD_PORT", "8096").strip() or 8096)
     except ValueError:
-        port = 8095
+        port = 8096
     log = logging.getLogger("dashboard")
     if not s.sozlangan:
         log.warning("DASHBOARD_USER yoki DASHBOARD_PAROL_HASH yo'q/noto'g'ri — kirish yopiq "

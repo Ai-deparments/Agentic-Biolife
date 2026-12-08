@@ -106,7 +106,7 @@ def main():
     if not ENV.exists():
         shutil.copy(HERE / ".env.example", ENV)
     env = read_env()
-    print("\n  KUMUSH NUR AI operator — Windows'da sinov uchun sozlash")
+    print("\n  Biolife AI operator (Madina) — Windows'da sinov uchun sozlash")
     print("  Kalitlar faqat shu kompyuterdagi .env fayliga yoziladi. Ularni chatga yozmang.\n")
 
     print("  ── 1. VoiceLab (voicelab.uz → API keys) — operator STT, LLM va TTS uchun shuni ishlatadi ──")
@@ -120,13 +120,9 @@ def main():
     if key:
         set_env("GOOGLE_API_KEY", key)
 
-    # KUMUSH: Odoo ishlatilmaydi (murojaatlar — dashboard'da). Sun'ning Odoo savollari (standart manzili Sun'ning
-    # CRM'i edi) olib tashlandi: Kumush qo'ng'iroqlari boshqa kompaniya CRM'iga tushib qolmasin
-    print("\n  ── 2. Odoo — KUMUSH NUR'da ishlatilmaydi (murojaatlar dashboard'da), o'tkazildi ──")
-    if not (HERE / "data" / "katalog.json").exists():
-        print("\n  ── 2b. Lokal katalog: 5000 ta sintetik mahsulot (tools_dev/dev_katalog.py) ──")
-        code, out = run(["tools_dev/dev_katalog.py"], capture=True)
-        print(out.strip())
+    # Odoo ishlatilmaydi (buyurtma va murojaatlar — Telegram guruh va dashboard'da). Sun'ning Odoo savollari
+    # (standart manzili Sun'ning CRM'i edi) olib tashlandi: Biolife qo'ng'iroqlari boshqa kompaniya CRM'iga tushmasin
+    print("\n  ── 2. Odoo — Biolife'da ishlatilmaydi (buyurtmalar Telegram guruh va dashboard'da), o'tkazildi ──")
 
     print("\n  ── 3. Tarmoqsiz sinovlar ──")
     code, _ = run(["-m", "tests"])

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "_makro.html" as mk %}
+{% block content %}
+<h1>Buyurtmalar <small class="xira">{{ jami }} ta</small></h1>
+{% if xabar %}<p class="ogoh">{{ xabar }}</p>{% endif %}
+{% if kutadi %}<p class="ogoh qizil">Ish vaqtidan tashqari qabul qilingan va hali tasdiqlanmagan buyurtmalar: {{ kutadi }} ta — ertalab tasdiqlang. <a href="/buyurtmalar?holat=yangi">ko'rish</a></p>{% endif %}
+<nav class="tablar">
+  <a href="/buyurtmalar"{% if not filtr.holat %} class="faol"{% endif %}>Hammasi</a>
+  {% for h in BUYURTMA_HOLATLARI %}
+  <a href="/buyurtmalar?{{ urlencode(dict(qs, holat=h)) }}"{% if filtr.holat == h %} class="faol"{% endif %}>{{ BUYURTMA_HOLAT_NOMI[h] }} <span class="xira">({{ sanoq.get(h, 0) }})</span></a>
+  {% endfor %}
+</nav>
+<form method="get" action="/buyurtmalar" class="filtr">
+  <label>Holat
+    <select name="holat">
+      <option value="">hammasi</option>
+      {% for h in BUYURTMA_HOLATLARI %}<option value="{{ h }}"{% if filtr.holat == h %} selected{% endif %}>{{ BUYURTMA_HOLAT_NOMI[h] }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Sanadan <input type="date" name="sana_dan" value="{{ filtr.sana_dan }}"></label>
+  <label>Sanagacha <input type="date" name="sana_gacha" value="{{ filtr.sana_gacha }}"></label>
+  <label>Telefon <input name="tel" value="{{ filtr.tel }}" inputmode="numeric" maxlength="20" placeholder="901234567"></label>
+  <button type="submit">Ko'rsatish</button>
+  <a href="/buyurtmalar">tozalash</a>
+  <a href="/buyurtmalar/eksport.csv?{{ urlencode(qs) }}">CSV (Excel)</a>
+</form>
+<p class="jami-qator">Filtrdagi buyurtmalar jami summasi: <b>{{ summa | pul }} so'm</b> <span class="xira">({{ jami }} ta)</span></p>
+{{ mk.buyurtma_jadvali(rows) }}
+{{ mk.sahifalash("/buyurtmalar", qs, sahifa, sahifalar) }}
+{% endblock %}

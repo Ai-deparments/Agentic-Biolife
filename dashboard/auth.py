@@ -179,6 +179,31 @@ class KirishCheklov:
             self._ip.pop(ip, None)
 
 
+# ── Ochiq API (/api/lid) so'rovlari chegarasi ──
+class TezlikCheklov:
+    """Oyna ichida (standart 60 s) bitta kalit (IP) dan eng ko'pi bilan `max` ta so'rov. To'g'ri/noto'g'ri token
+    farqsiz hisoblanadi: tokenni terib topishga urinish ham to'xtaydi."""
+
+    def __init__(self, max: int = 30, oyna_s: float = 60):
+        self.max, self.oyna_s = max, oyna_s
+        self._d: dict[str, deque] = {}
+        self._lock = threading.Lock()
+
+    def ruxsat(self, kalit: str) -> bool:
+        t = time.monotonic()
+        with self._lock:
+            q = self._d.setdefault(kalit, deque())
+            while q and t - q[0] > self.oyna_s:
+                q.popleft()
+            if len(q) >= self.max:
+                return False
+            q.append(t)
+            if len(self._d) > 2000:                                    # xotira cheklangan
+                for k in [k for k, v in self._d.items() if not v or t - v[-1] > self.oyna_s]:
+                    del self._d[k]
+            return True
+
+
 # ── Logda telefon raqami yashiriladi ──
 # alohida turgan 7+ raqam (so'z yoki uuid ichidagi emas); URL'dagi "%2B998..." ham
 _RAQAM_RE = re.compile(r"(?:(?<=%2B)|(?<![\w%]))\+?\d{7,}(?!\w)")

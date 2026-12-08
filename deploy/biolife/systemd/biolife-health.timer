@@ -1,0 +1,9 @@
+[Unit]
+Description=BIOLIFE sog'liq tekshiruvi — har daqiqa (:40 da; Sun :00, Kumush :30 da)
+
+[Timer]
+OnCalendar=*:*:40
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=BIOLIFE SIP kuzatuvchisi — har daqiqa (:25 da)
+
+[Timer]
+OnCalendar=*:*:25
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

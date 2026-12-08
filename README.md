@@ -1,76 +1,85 @@
-# KUMUSH NUR: AI call-markaz
+# BIOLIFE: AI call-markaz (operator Madina)
 
-> **Maqsad:** "KUMUSH NUR" MChJ (qurilish mollari do'konlari) uchun kiruvchi qo'ng'iroqlarga javob beradigan AI operator (o'zbek va rus tilida).
-> **Holat:** 2026-10-16, kod yozilgan va lokal sinovdan o'tgan (`python -m tests` — hammasi yashil, internetsiz). Haqiqiy liniya, OX va VoiceLab bilan hali sinalmagan: Uztelecom SIP varaqasi, OX API token va egasining javoblari kutilmoqda ([SAVOLLAR.md](SAVOLLAR.md)). Tasdiqlanmagan joylarda xavfsiz standart olingan va `[?] egasi tasdiqlaydi` deb belgilangan.
+> **Maqsad:** "Biolife 24" ("DANDY FOOD" MChJ, Toshkent — ichimlik suvi yetkazib berish) uchun telefonda gaplashadigan AI operator: kiruvchi qo'ng'iroqlarga javob beradi, **buyurtma qabul qiladi** (mahsulot, miqdor, manzil, telefon, to'lov) va sayt / Instagram lidlariga **o'zi qo'ng'iroq qiladi**. Har buyurtma va murojaat kompaniyaning **Telegram guruhiga** va dashboard'ga tushadi.
+> **Asos:** Kumush Nur (`D:\kumush_nur`) — Sun-Hightech `sunop` dvigateli (VoiceLab STT + LLM + TTS, Asterisk AudioSocket). TZ: kompaniya to'ldirgan anketa (2026-10-21) → [KOMPANIYA.md](KOMPANIYA.md).
+> **Holat (2026-10-21):** kod yozilgan, lokal sinovlardan o'tgan (`python -m tests` — internetsiz). Haqiqiy utel liniyasi, VoiceLab va Telegram guruh bilan hali **sinalmagan**: SIP sozlamalari, guruh chat ID va egasining javoblari kutilmoqda ([SAVOLLAR.md](SAVOLLAR.md), ayniqsa (A) belgililari).
 
-## Holat
+## Bot nima qiladi
 
-| Qism | Holat | Fayllar |
+| Mijoz | Bot (Madina) |
+|---|---|
+| "Katta baklashka qancha?" | narxni aniq aytadi (`kompaniya/mahsulotlar.json`), miqdor bo'lsa jamini `hisobla` bilan, aksiya bonusini aytadi; bonusgacha oz qolsa bir marta yumshoq taklif |
+| "Beshta suv kerak" | buyurtma: nima va nechta → manzil (oldingi buyurtmasi bo'lsa "oldingi manzilingizgami?") → kuryer uchun telefon → to'lov (naqd, Click, Payme, Uzum, perechisleniye) → **o'qib berib tasdiqlatadi** → yozadi va guruhga yuboradi |
+| eng kam miqdordan kam so'rasa | eng kam miqdorni aytadi (18,9 l — 2, 10 l — 5, 5 l — 10, Zam-zam — 6 blok), kamini qabul qilmaydi |
+| kechasi / bayramda | baribir buyurtma oladi: "ertalab operatorimiz qo'ng'iroq qilib tasdiqlaydi"; guruh xabarida 🌙 belgisi |
+| shikoyat, qaytarish, "keyinroq qo'ng'iroq qiling" | murojaat yozadi, guruhga yuboradi |
+| noodatiy savol, "operator bilan gaplashmoqchiman" | bosh operatorga: jonli ulash (`OPERATOR_ULASH=1`, sinalgach) yoki qayta qo'ng'iroq murojaati |
+| "Robotmisiz?" | faqat so'ralganda AI ekanini aytadi, hech qachon "odamman" demaydi |
+| (chiquvchi) lid | sotuv skripti: ruxsat → ehtiyoj → qiymat → narx → e'tiroz → buyurtma → tasdiq; "bandman" → qayta qo'ng'iroq vaqti |
+
+Bot hech qachon aytmaydi: ombordagi qoldiq, o'ylab topilgan narx/bonus/muddat, noma'lum telefon raqami. Narx va jami faqat tool'dan (dvigatel raqam guard'i ham bor).
+
+## Tuzilma
+
+| Qism | Fayllar | Holat |
 |---|---|---|
-| Bot (operator Gulnoza, ROP agenti, tool'lar, murojaatlar) | tayyor, lokal sinalgan; haqiqiy VoiceLab bilan sinalmagan | `sunop/business.py`, `prompts.py`, `tools.py`, `personas.py`, `murojaat.py`, `qaytarish.py` |
-| Dvigatel (Sun-Hightech `sunop` @ 23a8000) | o'zgarmagan, faqat `# KUMUSH:` ilgaklari | [docs/DVIGATEL_OZGARISHLARI.md](docs/DVIGATEL_OZGARISHLARI.md) |
-| Katalog qidiruvi (RAM, 5000 da p95 < 1 ms) | tayyor | `sunop/katalog.py`, `sunop/katalog_snapshot.py` |
-| OX sinxroni (API yoki Excel) → baza → `data/katalog.json` | tayyor; OX API shakli tasdiqlanmagan (K1) | `oxsync/`, `sync_ox.py`, `sql/001_katalog.sql` |
-| Mahsulot tarkibi (saytlardan + qo'lda CSV, tasdiqlash navbati) | tayyor; manba saytlari yo'q (M1), o'chiq | `specs/`, `specs_run.py` |
-| Dashboard (qo'ng'iroqlar, murojaatlar, mahsulotlar, tarkib, sinxron) | tayyor | `dashboard/`, `dashboard_run.py` |
-| Serverga o'rnatish (Sun/Adamari bilan umumiy xost) | yozilgan, haqiqiy serverda ishga tushirilmagan | `deploy/kumush/`, [ORNATISH.md](ORNATISH.md) |
-| Sozlamalar namunasi (yagona) | tayyor | [.env.example](.env.example) |
+| Kompaniya qatlami: faktlar, salom, hisob (narx, eng kam miqdor, bonus), ish vaqti | `sunop/business.py`, `kompaniya/mahsulotlar.json` | tayyor |
+| Prompt (kiruvchi + chiquvchi skript), tool'lar | `sunop/prompts.py`, `sunop/tools.py`, `sunop/personas.py` | tayyor, VoiceLab bilan sinalmagan |
+| Buyurtmalar, murojaatlar (SQLite `data/biolife.db`) | `sunop/buyurtma.py`, `sunop/murojaat.py` | tayyor |
+| Telegram guruh (qayta urinish, alert, token logga tushmaydi) | `sunop/guruh.py` | tayyor; guruh chat ID kutilmoqda |
+| Dvigatel (o'zgarishsiz + 3 ta `# BIOLIFE:` ilgagi) | `sunop/vl_call.py`, `vl_llm.py`, `dialer.py` … | [docs/DVIGATEL_OZGARISHLARI.md](docs/DVIGATEL_OZGARISHLARI.md) |
+| Dashboard: buyurtmalar, qo'ng'iroqlar (+ yozuv), murojaatlar, lidlar, `/api/lid` | `dashboard/`, `dashboard_run.py` | tayyor |
+| Serverga o'rnatish: utel SIP (kiruvchi + chiquvchi), yozib olish, bosh operatorga ulash, dialer | `deploy/biolife/`, [ORNATISH.md](ORNATISH.md) | yozilgan, serverda ishga tushirilmagan |
+| Sozlamalar namunasi (yagona) | [.env.example](.env.example) | tayyor |
 
-Ishchi qismlar bir-biriga [QURILISH_REJASI.md](QURILISH_REJASI.md) shartnomasi bo'yicha ulangan; butun zanjir (Excel → sync → snapshot → tarkib → bot suhbati → Telegram → dashboard) `tests/test_kumush_e2e.py` da bir sinovda tekshiriladi.
+Ishchilar shartnomasi (formatlar, API'lar, portlar, fayl egalari): [QURILISH_REJASI.md](QURILISH_REJASI.md).
 
-## Ishga tushirish (lokal)
-
-Windows, Python 3.12, loyiha papkasida (`venv` bor bo'lsa — `venv\Scripts\python.exe`):
+## Ishga tushirish (lokal, Windows)
 
 ```bat
-:: 1. Sozlamalar (birinchi marta): .env yaratiladi, kalitlarni so'raydi
+:: 1. Sozlash (birinchi marta): venv, kutubxonalar, .env (VoiceLab kaliti so'raladi), sinovlar
 1_SOZLASH.bat
-::    yoki qo'lda: copy .env.example .env   (VOICELAB_API_KEY — matnli suhbat uchun kerak)
 
-:: 2. Sinovlar (internetsiz, ~7 daqiqa; oxirgi qator "HAMMASI OK")
+:: 2. Sinovlar (internetsiz, bir necha daqiqa; oxirgi qator "HAMMASI OK")
 venv\Scripts\python.exe -m tests
-::    bitta modul:  venv\Scripts\python.exe -m tests test_kumush_e2e
+::    bitta modul:  venv\Scripts\python.exe -m tests test_biolife_tools
 
-:: 3. Lokal katalog: 5000 ta sintetik mahsulot, sync bilan bir xil yo'l (data\katalog.db -> data\katalog.json)
-venv\Scripts\python.exe tools_dev\dev_katalog.py
-::    haqiqiy OX Excel eksporti bo'lsa:  venv\Scripts\python.exe sync_ox.py --source excel --file <fayl.xlsx>
-
-:: 4. Bot bilan matnda gaplashish (haqiqiy VoiceLab LLM, xuddi telefondagi prompt va tool'lar)
+:: 3. Bot bilan matnda gaplashish (haqiqiy VoiceLab LLM, telefondagi prompt va tool'lar)
 venv\Scripts\python.exe sun_chat.py
-::    "/tugat" — chiqish; murojaatlar data\kumush.db ga yoziladi, suhbat sinov_natijalari\ ga .md
+::    "/tugat" — chiqish; buyurtmalar data\biolife.db ga, suhbat sinov_natijalari\ ga .md
 
-:: 5. Dashboard: http://127.0.0.1:8095
+:: 4. Dashboard: http://127.0.0.1:8096
 venv\Scripts\python.exe dashboard_run.py --parol-hash
 ::    chiqqan qatorni .env ga: DASHBOARD_PAROL_HASH=...  va  DASHBOARD_USER=<login>
 venv\Scripts\python.exe dashboard_run.py
+
+:: 5. VoiceLab haqiqatan ishlaydimi (ovoz, LLM, STT)
+venv\Scripts\python.exe sun_operator.py --tekshir
 ```
 
 Eslatmalar:
-- `data\` git'ga kirmaydi (baza, snapshot, jurnal). `.env` ham git'ga kirmaydi; namunasi `.env.example`.
-- `sun_chat.py` haqiqiy VoiceLab'ga so'rov yuboradi (balans sarflanadi). `B2B_TG_TOKEN` to'ldirilgan bo'lsa perechisleniye so'rovi menejerga haqiqatan Telegram'da ketadi: lokal sinovda bo'sh qoldiring.
-- Telefon orqali (Asterisk) ishga tushirish faqat serverda: [ORNATISH.md](ORNATISH.md). Repodagi `deploy/sozla.sh` va `yangilash.sh` — Sun-Hightech'niki (bu nusxada o'zi to'xtaydi); Kumush uchun FAQAT `deploy/kumush/install.sh`.
+- `GURUH_TG_TOKEN` to'ldirilgan bo'lsa `sun_chat.py` dagi buyurtma kompaniya guruhiga **haqiqatan** ketadi — lokal sinovda bo'sh qoldiring.
+- Narx o'zgarsa: `kompaniya/mahsulotlar.json` (keyin serverda `systemctl restart biolife-operator`). Fayl buzilsa bot anketadagi narxlarni aytadi va texnik alert keladi.
+- `data\`, `.env`, `manba\` (anketa javoblari, telefonlar) git'ga kirmaydi.
+- Telefon orqali ishga tushirish faqat serverda: [ORNATISH.md](ORNATISH.md). Repodagi `deploy/sozla.sh` va `yangilash.sh` — Sun-Hightech'niki (bu nusxada o'zi to'xtaydi); Biolife uchun FAQAT `deploy/biolife/install.sh`.
 
 ## Fayllar
 
 | Fayl | Nima |
 |---|---|
-| [QURILISH_REJASI.md](QURILISH_REJASI.md) | ishchilar shartnomasi: snapshot formati, API'lar, tool'lar, sozlamalar, fayl egalari |
-| [KOMPANIYA.md](KOMPANIYA.md) | kompaniya profili: manzillar, operator, routing (HR, perechisleniye, ROP), yetkazish, qaytarish qoidalari, dashboard |
-| [KATALOG_ARXITEKTURA.md](KATALOG_ARXITEKTURA.md) | OX-system → PostgreSQL → xotiradagi tez qidiruv; mahsulot tarkibini saytlardan yig'ish |
-| [TEXNIK_TOPILMALAR.md](TEXNIK_TOPILMALAR.md) | OX-system va Uztelecom VOS bo'yicha internetdan tekshirilgan ma'lumotlar |
-| [SAVOLLAR.md](SAVOLLAR.md) | egasiga savollar (javoblar shu faylga yoziladi) |
-| [ORNATISH.md](ORNATISH.md) | serverga o'rnatish (Sun/Adamari bilan umumiy xost), orqaga qaytarish |
-| [docs/DVIGATEL_OZGARISHLARI.md](docs/DVIGATEL_OZGARISHLARI.md) | Sun dvigateliga qo'shilgan har ilgak va uni Sun'ga qaytarish |
-| `tools_dev/` | dasturchi asboblari: `dev_katalog.py` (lokal katalog), `katalog_bench.py` (qidiruv tezligi) |
-| `manba/` | kompaniya bergan hujjatlar va ularning matni (git'ga kirmaydi, tijorat siri) |
-| `.env` | SIP va boshqa maxfiy sozlamalar (git'ga kirmaydi); namunasi `.env.example` |
+| [KOMPANIYA.md](KOMPANIYA.md) | kompaniya profili: mahsulotlar, aksiya, manzil, yetkazish, to'lov, operator, e'tirozlar, telefoniya |
+| [SAVOLLAR.md](SAVOLLAR.md) | egasiga savollar (anketadagi bo'shliq va ziddiyatlar: idish narxi, Zam-zam minimumi, raqamlar, guruh ...) |
+| [QURILISH_REJASI.md](QURILISH_REJASI.md) | ishchilar shartnomasi |
+| [ORNATISH.md](ORNATISH.md) | serverga o'rnatish, sinov qo'ng'iroqlari, orqaga qaytarish |
+| [docs/DVIGATEL_OZGARISHLARI.md](docs/DVIGATEL_OZGARISHLARI.md) | dvigateldagi har ilgak va nega |
+| `manba/` | anketa javoblari (git'ga kirmaydi) |
 
 ## Keyingi qadamlar
 
-1. Savollarga javob olish (ayniqsa (A) belgililari: T1-T4, P1, R1-R2, S1-S3, K1-K4).
-2. OX'dan namunaviy eksport → `sync_ox.py --source excel --dry-run` bilan ustunlarni tekshirish; token kelgach `--source api --dry-run`.
-3. Serverda `sudo bash deploy/kumush/install.sh --dry-run`, keyin o'rnatish (ORNATISH.md).
-4. Uztelecom SIP liniyasi → test raqamlardan sinov qo'ng'iroqlari (salom, narx, ROP, perechisleniye).
-5. Pilot: test raqamlar → qisman → to'liq.
+1. SAVOLLAR.md dagi (A) savollarga javob: idish (tara) narxi, Zam-zam minimumi va "2+1", bonus karraliligi, reklama raqami → SIP liniya, liniya boshqa joyda ro'yxatdaligi, guruh, bosh operator raqami, lidlar manbai.
+2. VoiceLab kaliti bilan `sun_chat.py` da 10-15 ta suhbat (buyurtma, e'tirozlar, kechasi, chiquvchi skript) — matnlarni egasiga ko'rsatish.
+3. Serverda `sudo bash deploy/biolife/install.sh --dry-run`, keyin o'rnatish ([ORNATISH.md](ORNATISH.md)).
+4. 3 ta test raqamdan sinov qo'ng'iroqlari: salom, narx, buyurtma → guruh, kechasi buyurtma, shikoyat; keyin chiquvchi (`sun_dialer.py --sinov`), keyin jonli ulash (tunda).
+5. Pilot: test raqamlar → reklama raqami → lidlar (`DIALER_YOQIQ=1`).
 
-Bog'liq: kelajakdagi platforma `D:\callcenter_platform` (Kumush Nur keyin unga ko'chiriladi).
+Bog'liq: kelajakdagi platforma `D:\callcenter_platform` (Biolife keyin unga ko'chiriladi, anketa — company pack).

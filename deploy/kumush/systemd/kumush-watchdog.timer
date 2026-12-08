@@ -1,9 +1,0 @@
-[Unit]
-Description=KUMUSH NUR SIP kuzatuvchisi — har daqiqa (:15 da)
-
-[Timer]
-OnCalendar=*:*:15
-AccuracySec=5s
-
-[Install]
-WantedBy=timers.target

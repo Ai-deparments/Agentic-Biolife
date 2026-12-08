@@ -1,10 +1,10 @@
 """
-KUMUSH NUR AI operatori — telefon (Asterisk AudioSocket). Dvigatel Sun-Hightech'dan (sunop).
+BIOLIFE AI operatori (Madina) — telefon (Asterisk AudioSocket). Dvigatel Sun-Hightech'dan (sunop).
 
   VoiceLab (VOICELAB_API_KEY bo'lsa, OPERATOR=auto): STT + LLM + TTS — hammasi VoiceLab, realtime (sunop/vl_call.py)
   Gemini Live (OPERATOR=gemini yoki VoiceLab kaliti yo'q): avvalgidek (sunop/live.py)
 
-    python sun_operator.py --sip              # servis shu buyruqni ishlatadi (deploy/kumush/systemd/kumush-operator.service)
+    python sun_operator.py --sip              # servis shu buyruqni ishlatadi (deploy/biolife/systemd/biolife-operator.service)
     python sun_operator.py --tekshir          # VoiceLab: ovoz, LLM, STT haqiqatan ishlaydimi (TAYYOR / TAYYOR EMAS)
     python sun_operator.py --make-greeting    # salom va tayyor gaplarni oldindan keshga yozish (0 ms salom)
 
@@ -62,8 +62,8 @@ def run_sip():
 
 
 async def _tekshir() -> bool:
-    """Haqiqiy VoiceLab bilan: ovoz (TTS), LLM (Kumush prompti va tool'lari bilan bitta javob), STT (TTS ovozini qayta
-    tanib olish). Mahsulot so'ralsa katalog snapshot'idan (KATALOG_SNAPSHOT) qidiriladi."""
+    """Haqiqiy VoiceLab bilan: ovoz (TTS), LLM (Biolife prompti va tool'lari bilan bitta javob — narx so'raladi, model
+    hisobla'ni chaqiradi), STT (TTS ovozini qayta tanib olish)."""
     import numpy as np
     import soxr
 
@@ -96,7 +96,7 @@ async def _tekshir() -> bool:
                           hold_secs=0)
         llm.add_user_text("[SYSTEM: Mijoz qo'ng'iroq qildi.]")
         llm.add_model_text(business.greeting_in(ALL[0].name))
-        turn = Turn(user_text="Assalomu alaykum, sement M besh yuz bormi, narxi qancha?")
+        turn = Turn(user_text="Assalomu alaykum, katta baklashkadan beshtasi qancha bo'ladi?")
         t0 = time.perf_counter()
         first = None
         try:

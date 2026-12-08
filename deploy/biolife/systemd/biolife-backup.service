@@ -1,0 +1,25 @@
+[Unit]
+Description=BIOLIFE zaxirasi: data/biolife.db (sqlite backup API: buyurtmalar, murojaatlar, jurnal, lidlar), age bilan shifrlanadi
+OnFailure=biolife-alert@%n.service
+
+[Service]
+Type=oneshot
+# root: zaxira papkasi root 0700. root:root 0755 nusxa (/usr/local/sbin), tizim python3 (biolife venv emas)
+ExecStart=/usr/local/sbin/biolife-backup
+Environment=BIOLIFE_APP=/opt/biolife
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h
+PrivateTmp=yes
+# ── Izolyatsiya: root, lekin faqat zaxira papkasiga (va alert uchun biolife data/) yozadi; Sun/Adamari/Kumush va
+#    Asterisk fayllari (yozuvlar ham) umuman ko'rinmaydi. Biolife fayllarini skript BIOLIFE sifatida o'qiydi
+#    (runuser) — symlink bilan boshqa tenant sirlarini zaxiraga qo'shib bo'lmaydi. /var/backups/biolife ni install.sh
+#    yaratadi (root 0700). Qo'ng'iroq yozuvlari zaxiraga KIRMAYDI (YOZUV_SAQLASH_KUN dan uzoq yashamasin)
+ProtectSystem=strict
+ReadWritePaths=/var/backups/biolife -/opt/biolife/data
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/opt/kumushnur -/etc/kumushnur -/etc/asterisk -/var/lib/asterisk -/var/spool/asterisk -/var/log/asterisk -/var/backups/kumushnur

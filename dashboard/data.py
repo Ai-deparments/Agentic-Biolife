@@ -1,17 +1,14 @@
 """
-Dashboard ma'lumot qatlami: jurnal (calls), murojaatlar, katalog snapshot va katalog bazasi (sync_runs, tarkib
-tasdiqlash navbati).
+Biolife dashboard ma'lumot qatlami: jurnal (calls), buyurtmalar, murojaatlar, chiquvchi navbat (dial_jobs), yozuv fayli.
 
-- Jurnal va murojaatlar o'qilishi — faqat o'qish rejimidagi SQLite ulanishi (uri mode=ro): sxema yozmaydi, bot
-  jarayoniga yozish qulfini olmaydi. Yagona yozuv — murojaat holatini o'zgartirish.
+- Hamma o'qish — faqat o'qish rejimidagi SQLite ulanishi (uri mode=ro): sxema yozmaydi, bot jarayoniga yozish
+  qulfini olmaydi. Yozuvlar (buyurtma/murojaat holati, lid qo'shish) sunop.buyurtma / murojaat / jurnal orqali.
 - Hamma SQL parametrli (?): foydalanuvchi matni hech qachon so'rov matniga qo'shilmaydi.
-- Ixtiyoriy modullar (sunop.murojaat — W1, sunop.katalog_snapshot — W2, oxsync.db — W3) bo'lmasa ham ishlaydi:
-  o'rniga shartnoma (QURILISH_REJASI.md) bo'yicha o'z zaxirasi yoki "mavjud emas" (MavjudEmas).
+- Baza yoki jadval hali yo'q bo'lsa sahifa yiqilmaydi: bo'sh natija yoki "mavjud emas" (MavjudEmas).
 - Hamma funksiya sinxron: FastAPI ularni thread pool'da chaqiradi (event loop bloklanmaydi).
 """
 
 import csv
-import dataclasses
 import importlib
 import inspect
 import io
@@ -20,7 +17,6 @@ import logging
 import os
 import re
 import sqlite3
-import threading
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -29,7 +25,9 @@ log = logging.getLogger("dashboard")
 
 TASHKENT_TZ = timezone(timedelta(hours=5))
 
-TURLAR = ("shikoyat", "qaytarish", "b2b", "savol", "rop", "hr")
+from sunop.buyurtma import HOLATLAR as BUYURTMA_HOLATLARI  # noqa: E402
+from sunop.murojaat import TURLAR  # noqa: E402,F401  — bot bilan bir xil ro'yxat (murojaat.TURLAR)
+
 HOLATLAR = ("yangi", "jarayonda", "hal_qilindi", "yopildi")
 OCHIQ = ("yangi", "jarayonda")
 # Ruxsat etilgan o'tishlar: oldinga (bosqich tashlab ham — masalan spam darhol yopiladi) va qayta ochish
@@ -38,11 +36,12 @@ OTISHLAR = {"yangi": ("jarayonda", "hal_qilindi", "yopildi"), "jarayonda": ("hal
 QONGIROQ_HOLATLARI = ("tugadi", "jim", "xato", "jarayonda")
 TILLAR = ("uz", "ru", "en")
 MAX_IZOH = 2000
-KATALOG_ESKIRISH_DAQ = 120          # POYDEVOR 7-oltin qoida: last_ok 2 soatdan eski — "katalog eskirdi"
+LID_HOLATLARI = ("navbatda", "qayta", "terilmoqda", "gaplashildi", "javobsiz", "xato")
+YOZUV_ID_RE = re.compile(r"[0-9a-fA-F-]{1,64}")
 
 
 class MavjudEmas(Exception):
-    """Ixtiyoriy modul, fayl yoki baza yo'q (yoki o'qilmadi): sahifa xato bermaydi, "mavjud emas" ko'rsatadi."""
+    """Baza yoki jadval yo'q (yoki o'qilmadi): sahifa xato bermaydi, "mavjud emas" ko'rsatadi."""
 
 
 # ── Yordamchilar ──
@@ -225,15 +224,12 @@ class Jurnal:
 
 # ── Murojaatlar (W1: sunop/murojaat.py; jadval sxemasi QURILISH_REJASI.md §3) ──
 MAZMUN_NOMLARI = {
-    "kompaniya": "Kompaniya", "stir": "STIR (INN)", "kontakt_ismi": "Kontakt ismi", "ism": "Ism",
-    "mahsulotlar": "Mahsulotlar", "mahsulot": "Mahsulot", "mahsulot_id": "Mahsulot ID", "hajm": "Hajm",
-    "izoh": "Izoh", "sabab": "Sabab", "tavsif": "Tavsif", "sotilgan_usul": "Sotilgan usul",
-    "nuqson_bor": "Nuqson bormi", "ishlatilgan": "Ishlatilganmi", "chek_bor": "Chek bormi",
-    "kun_otgan": "Necha kun o'tgan", "qoida": "Qoida", "tushuntirish": "Bot tushuntirishi", "xodim": "Xodim",
-    "filial": "Filial", "qayerda": "Qayerda", "qachon": "Qachon", "nima_boldi": "Nima bo'ldi",
-    "kutilgan": "Mijoz nima kutadi", "savol": "Savol", "javob": "Javob", "telegram": "Telegram",
-    "telegram_yuborildi": "Menejerga yuborildi", "rop": "ROP'ga ulandi", "rop_id": "ROP murojaati",
-    "qadoq_saqlangan": "Qadoq va yorliq saqlanganmi", "toifa": "Toifa", "asos": "Asos",
+    "matn": "Matn", "sabab": "Sabab", "ism": "Ism", "mahsulot": "Mahsulot", "vaqt": "Vaqt (qulay vaqt)",
+    "qachon": "Qachon", "manzil": "Manzil", "kuryer": "Kuryer", "buyurtma": "Buyurtma",
+    "mijoz_istagi": "Mijoz istagi", "telefon": "Boshqa raqam", "jonli_ulandi": "Jonli ulandimi",
+    "oxirgi_gaplar": "Oxirgi gaplar", "telegram_yuborildi": "Guruhga yuborildi",
+    "telegram_xato": "Guruhga yuborilmadi (xato)", "izoh": "Izoh", "savol": "Savol", "javob": "Javob",
+    "qisqartirildi": "Qisqartirilgan",
 }
 
 
@@ -449,460 +445,152 @@ class Murojaatlar:
         return buf.getvalue()
 
 
-# ── Katalog snapshot (W2: sunop/katalog_snapshot.load → CatalogIndex; bo'lmasa o'z zaxira qidiruvi) ──
-_APOSTROF = str.maketrans({c: "" for c in "'`ʻʼ‘’′´"})
-_KIRILL = {"а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "yo", "ж": "j", "з": "z", "и": "i",
-           "й": "y", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t",
-           "у": "u", "ф": "f", "х": "x", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sh", "ъ": "", "ы": "i", "ь": "",
-           "э": "e", "ю": "yu", "я": "ya", "ў": "o", "қ": "q", "ғ": "g", "ҳ": "h"}
-_KIRILL_T = str.maketrans(_KIRILL)
+# ── Buyurtmalar (sunop/buyurtma.py jadvali; o'qish — faqat ro, holat yozuvi — buyurtma.holat_ozgartir) ──
+def _buyurtma_qator(r) -> dict:
+    d = dict(r)
+    for k in ("mahsulotlar", "bonus"):
+        v = _loads(d.get(k), [])
+        d[k] = [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+    d["ish_vaqtida"] = bool(d.get("ish_vaqtida"))
+    t = str(d.get("telegram") or "")
+    d["tg_holat"] = "ok" if t.startswith("yuborildi") else ("xato" if t.startswith("xato") else "")
+    d["kutadi"] = (not d["ish_vaqtida"]) and d.get("holat") == "yangi"      # ish vaqtidan tashqari, hali tasdiqlanmagan
+    return d
 
 
-def oddiy_normal(matn: str) -> str:
-    """Zaxira qidiruv uchun sodda normallashtirish (asosiysi — W2 ning katalog.normalize)."""
-    s = (matn or "").lower().translate(_APOSTROF).translate(_KIRILL_T)
-    s = re.sub(r"(\d)([^\W\d_])", r"\1 \2", s)
-    s = re.sub(r"([^\W\d_])(\d)", r"\1 \2", s)
-    return " ".join(re.sub(r"[^\w]+", " ", s).split())
-
-
-@dataclasses.dataclass(frozen=True)
-class _Hit:
-    product: dict
-    score: float
-    matched: tuple = ()
-
-
-class OddiyIndeks:
-    """sunop.katalog (W2) bo'lmaganda: snapshot JSON ustida oddiy so'z qidiruvi (dashboard uchun yetarli)."""
-
-    MAYDONLAR = ("name", "name_uz", "name_ru", "sku", "barcode", "brand", "manufacturer", "category", "color",
-                 "size_text")
-
-    def __init__(self, snap: dict):
-        self.snap = snap if isinstance(snap, dict) else {}
-        self.products = [p for p in (self.snap.get("products") or []) if isinstance(p, dict)]
-        self._by_id = {str(p.get("id")): p for p in self.products}
-        self._matn = []
-        for p in self.products:
-            qism = [str(p.get(k) or "") for k in self.MAYDONLAR] + [str(a) for a in (p.get("aliases") or [])]
-            self._matn.append(" " + oddiy_normal(" ".join(qism)) + " ")
-
-    @classmethod
-    def from_snapshot(cls, snap: dict) -> "OddiyIndeks":
-        return cls(snap)
-
-    def search(self, query: str, *, lang: str = "uz", size=None, color=None, location: str | None = None,
-               limit: int = 3) -> list[_Hit]:
-        tokens = oddiy_normal(query).split()
-        if not tokens:
-            return []
-        hits = []
-        for p, matn in zip(self.products, self._matn):
-            mos = tuple(t for t in tokens if t in matn)
-            if not mos or len(mos) * 2 < len(tokens):
-                continue
-            score = len(mos) / len(tokens)
-            if location and (p.get("stock") or {}).get(location):
-                score += 0.01
-            hits.append(_Hit(p, min(1.0, score), mos))
-        hits.sort(key=lambda h: (-h.score, not h.product.get("active", True), len(str(h.product.get("name")))))
-        return hits[: max(1, int(limit))]
-
-    def get(self, product_id: str) -> dict | None:
-        return self._by_id.get(str(product_id))
-
-    def locations(self) -> list[dict]:
-        return [x for x in (self.snap.get("locations") or []) if isinstance(x, dict)]
-
-    def stats(self) -> dict:
-        return {"products": len(self.products), "generated_at": self.snap.get("generated_at"),
-                "source": self.snap.get("source")}
-
-
-class Katalog:
-    """Snapshot fayli o'zgarsa (mtime/hajm) qayta yuklanadi. W2 indeksi bo'lsa o'sha, bo'lmasa OddiyIndeks."""
-
-    def __init__(self, path: str, *, w2: bool = True):
+class Buyurtmalar:
+    def __init__(self, path: str):
         self.path = path
-        self.w2 = w2
-        self._kalit = None
-        self._indeks = None
-        self._rejim = ""
-        self._sabab = ""
-        self._lock = threading.Lock()
-
-    def _yukla(self):
-        if self.w2:
-            try:
-                load = importlib.import_module("sunop.katalog_snapshot").load
-            except (ImportError, AttributeError):
-                load = None
-            except Exception as e:  # noqa: BLE001
-                log.warning("sunop.katalog_snapshot import qilinmadi: %s", type(e).__name__)
-                load = None
-            if load is not None:
-                idx = load(self.path)
-                if idx is None:
-                    raise MavjudEmas("snapshot o'qilmadi (katalog_snapshot.load None qaytardi)")
-                return idx, "CatalogIndex"
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                snap = json.load(f)
-        except (OSError, ValueError) as e:
-            raise MavjudEmas(f"snapshot o'qilmadi ({type(e).__name__})") from e
-        if not isinstance(snap, dict) or not isinstance(snap.get("products"), list):
-            raise MavjudEmas("snapshot formati noto'g'ri (products yo'q)")
-        if self.w2:                     # katalog_snapshot yo'q, lekin qidiruv moduli bor — W2 indeksi JSON'dan
-            try:
-                cls = importlib.import_module("sunop.katalog").CatalogIndex
-            except (ImportError, AttributeError):
-                cls = None
-            except Exception as e:  # noqa: BLE001
-                log.warning("sunop.katalog import qilinmadi: %s", type(e).__name__)
-                cls = None
-            if cls is not None:
-                return cls.from_snapshot(snap), "CatalogIndex"
-        return OddiyIndeks(snap), "zaxira qidiruv (sunop.katalog yo'q)"
-
-    def indeks(self):
-        """CatalogIndex (yoki OddiyIndeks). MavjudEmas — fayl yo'q yoki o'qilmadi."""
-        try:
-            st = os.stat(self.path)
-        except (OSError, TypeError):
-            raise MavjudEmas("katalog snapshot fayli yo'q") from None
-        kalit = (st.st_mtime_ns, st.st_size)
-        with self._lock:
-            if kalit != self._kalit:
-                self._kalit = kalit
-                try:
-                    self._indeks, self._rejim = self._yukla()
-                    self._sabab = ""
-                except MavjudEmas as e:
-                    self._indeks, self._sabab = None, str(e)
-                except Exception as e:  # noqa: BLE001 — buzuq snapshot dashboard'ni yiqitmasin
-                    self._indeks, self._sabab = None, f"snapshot yuklanmadi ({type(e).__name__})"
-            if self._indeks is None:
-                raise MavjudEmas(self._sabab or "katalog mavjud emas")
-            return self._indeks
-
-    def holat(self) -> dict:
-        """Bosh sahifa va mahsulotlar sahifasi uchun: mavjudmi, nechta mahsulot, qachon yaratilgan, eskirganmi."""
-        try:
-            idx = self.indeks()
-        except MavjudEmas as e:
-            return {"mavjud": False, "sabab": str(e)}
-        try:
-            st = idx.stats() or {}
-        except Exception:  # noqa: BLE001
-            st = {}
-        soni = next((st[k] for k in ("products", "count", "mahsulotlar", "n", "total") if isinstance(st.get(k), int)),
-                    None)
-        gen = st.get("generated_at")
-        yosh = None
-        try:
-            if gen:
-                dt = datetime.fromisoformat(str(gen))
-                dt = dt if dt.tzinfo else dt.replace(tzinfo=TASHKENT_TZ)
-                yosh = (hozir() - dt).total_seconds() / 60
-        except ValueError:
-            pass
-        if yosh is None:
-            try:
-                yosh = (hozir().timestamp() - os.path.getmtime(self.path)) / 60
-            except OSError:
-                pass
-        return {"mavjud": True, "soni": soni, "generated_at": gen, "source": st.get("source"),
-                "yosh_daq": yosh, "eskirgan": yosh is not None and yosh > KATALOG_ESKIRISH_DAQ, "rejim": self._rejim}
-
-    def joylar(self) -> list[dict]:
-        try:
-            return [x for x in (self.indeks().locations() or []) if isinstance(x, dict)]
-        except MavjudEmas:
-            return []
-
-    def qidir(self, q: str, *, filial: str = "", limit: int = 20) -> list[dict]:
-        idx = self.indeks()
-        q = (q or "").strip()[:200]
-        if not q:
-            return []
-        out, korildi = [], set()
-        p = idx.get(q) if hasattr(idx, "get") else None      # aniq ID (ox:12345) bo'yicha
-        if isinstance(p, dict):
-            out.append({"product": p, "score": 1.0, "matched": ("id",)})
-            korildi.add(str(p.get("id")))
-        for h in idx.search(q, lang="uz", location=filial or None, limit=limit):
-            pr = getattr(h, "product", None)
-            if not isinstance(pr, dict) or str(pr.get("id")) in korildi:
-                continue
-            korildi.add(str(pr.get("id")))
-            out.append({"product": pr, "score": float(getattr(h, "score", 0) or 0),
-                        "matched": tuple(getattr(h, "matched", ()) or ())})
-        return out[:limit]
-
-    def ol(self, product_id: str) -> dict | None:
-        try:
-            idx = self.indeks()
-        except MavjudEmas:
-            return None
-        return idx.get(product_id) if hasattr(idx, "get") else None
-
-
-# ── Katalog bazasi (W3: oxsync.db — sync_runs/sync_state) va tarkib navbati (W5: specs.store) ──
-def _dict(row) -> dict:
-    if isinstance(row, dict):
-        return dict(row)
-    if dataclasses.is_dataclass(row) and not isinstance(row, type):
-        return dataclasses.asdict(row)
-    if hasattr(row, "_asdict"):
-        return dict(row._asdict())
-    if hasattr(row, "keys"):
-        try:
-            return {k: row[k] for k in row.keys()}
-        except (TypeError, KeyError):
-            pass
-    return {"qiymat": str(row)}
-
-
-def _mos_kw(fn, kw: dict, *, birinchisiz: bool = False) -> dict:
-    """Funksiya qabul qiladigan nomli argumentlargina (har xil modul API'si bilan bitta chaqiruv)."""
-    try:
-        params = list(inspect.signature(fn).parameters.values())
-    except (TypeError, ValueError):
-        return {}
-    if birinchisiz and params:
-        params = params[1:]
-    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params):
-        return dict(kw)
-    nomlar = {p.name for p in params if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)}
-    return {k: v for k, v in kw.items() if k in nomlar}
-
-
-def _xato_matni(e: Exception) -> str:
-    """Modul xatosi foydalanuvchiga: domen xatosi (StoreError, SyncError) matni bilan, qolgani — faqat turi
-    (baza xatosi matnida DSN/host bo'lishi mumkin)."""
-    nom = type(e).__name__
-    if nom.endswith(("StoreError", "SyncError")):
-        return f"{nom}: {str(e)[:200]}"
-    return nom
-
-
-class KatalogBaza:
-    """Ikki manba ustidan yupqa moslashtiruvchi:
-    - sync_runs / sync_state — oxsync.db (W3): open_db() → runs(job, limit), state(job);
-    - tarkib tasdiqlash navbati — specs.store (W5): open_store() → queue_list / approve / reject; bo'lmasa
-      CatalogDB'dagi navbat metodlari (agar bo'lsa).
-    Har chaqiruvda yangi ulanish ochiladi va yopiladi (SQLite ulanishi bitta oqimga bog'langan, FastAPI esa
-    endpoint'larni thread pool'da chaqiradi). Modul, baza yoki metod yo'q — MavjudEmas."""
-
-    SINXRON = ("runs", "sync_runs", "recent_sync_runs", "list_sync_runs")
-    HOLAT = ("state", "sync_state")
-    NAVBAT = ("queue_list", "review_queue", "spec_review_queue", "pending_reviews", "list_review_queue")
-    QAROR = ("review_decide", "decide_review", "set_review_status")
-    TASDIQ = ("approve", "approve_review", "review_approve", "approve_spec")
-    RAD = ("reject", "reject_review", "review_reject", "reject_spec")
-
-    def __init__(self, db=None, *, factory=None, store=None, store_factory=None, sabab: str = "",
-                 navbat_sabab: str = ""):
-        self._db, self._factory = db, factory
-        self._store, self._store_factory = store, store_factory
-        self.sabab = sabab or ("" if (db is not None or factory) else "katalog bazasi mavjud emas")
-        self.navbat_sabab = navbat_sabab
-
-    @classmethod
-    def avto(cls, dsn: str = "") -> "KatalogBaza":
-        """sync_ox bilan bir xil tanlov: DATABASE_URL bo'lsa Postgres, bo'lmasa data/katalog.db (SQLite zaxira)."""
-        env = dict(os.environ)
-        if dsn:
-            env["DATABASE_URL"] = dsn
-        factory, sabab = None, ""
-        try:
-            oxdb = importlib.import_module("oxsync.db")
-        except ImportError:
-            sabab = "oxsync.db moduli mavjud emas"
-        except Exception as e:  # noqa: BLE001
-            sabab = f"oxsync.db import qilinmadi ({type(e).__name__})"
-        else:
-            open_db = getattr(oxdb, "open_db", None)
-            sqlite_yol = getattr(oxdb, "default_sqlite_path", None)
-            if not (env.get("DATABASE_URL") or "").strip() and callable(sqlite_yol) and not os.path.exists(
-                    sqlite_yol(env)):
-                sabab = "katalog bazasi hali yo'q (DATABASE_URL sozlanmagan, sync_ox hali ishlamagan)"
-            elif callable(open_db):
-                def factory():
-                    return open_db(None, env)
-            else:
-                sabab = "oxsync.db da open_db yo'q"
-        store_factory, navbat_sabab = None, ""
-        try:
-            sstore = importlib.import_module("specs.store")
-        except ImportError:
-            navbat_sabab = "specs moduli mavjud emas"
-        except Exception as e:  # noqa: BLE001
-            navbat_sabab = f"specs.store import qilinmadi ({type(e).__name__})"
-        else:
-            open_store = getattr(sstore, "open_store", None)
-            if callable(open_store):
-                def store_factory():
-                    return open_store()
-            else:
-                navbat_sabab = "specs.store da open_store yo'q"
-        return cls(factory=factory, store_factory=store_factory, sabab=sabab, navbat_sabab=navbat_sabab)
-
-    @property
-    def mavjud(self) -> bool:
-        return any(x is not None for x in (self._db, self._factory, self._store, self._store_factory))
-
-    @contextmanager
-    def _ulan(self, qaysi: str):
-        obj, factory = (self._db, self._factory) if qaysi == "db" else (self._store, self._store_factory)
-        if obj is not None:
-            yield obj
-            return
-        if factory is None:
-            yield None
-            return
-        try:
-            obj = factory()
-        except Exception as e:  # noqa: BLE001 — xato matnida DSN bo'lishi mumkin: faqat turi
-            nom = "katalog bazasi" if qaysi == "db" else "tarkib ombori"
-            log.warning("%s ochilmadi: %s", nom, type(e).__name__)
-            raise MavjudEmas(f"{nom}ga ulanmadi ({_xato_matni(e)})") from None
-        try:
-            yield obj
-        finally:
-            yopish = getattr(obj, "close", None)
-            if callable(yopish):
-                try:
-                    yopish()
-                except Exception:  # noqa: BLE001
-                    pass
 
     @staticmethod
-    def _metod(obj, nomlar: tuple[str, ...]):
-        if obj is None:
-            return None
-        for nom in nomlar:
-            fn = getattr(obj, nom, None)
-            if callable(fn):
-                return fn
-        return None
+    def _shart(*, holat: str = "", tel: str = "", dan: date | None = None, gacha: date | None = None,
+               call_id: str = "") -> tuple[str, list]:
+        w, p = ["1=1"], []
+        if holat:
+            w.append("holat = ?")
+            p.append(holat)
+        if tel:
+            w.append("(telefon LIKE ? OR phone LIKE ?)")
+            p += [_tel_naqsh(tel)] * 2
+        if dan:
+            w.append("created_at >= ?")
+            p.append(dan.isoformat())
+        if gacha:
+            w.append("created_at < ?")
+            p.append((gacha + timedelta(days=1)).isoformat())
+        if call_id:
+            w.append("call_id = ?")
+            p.append(call_id)
+        return " AND ".join(w), p
 
-    @staticmethod
-    def _chaqir(fn, *args, **kw):
-        try:
-            return fn(*args, **kw)
-        except MavjudEmas:
-            raise
-        except NotImplementedError:
-            raise MavjudEmas(f"{getattr(fn, '__name__', '?')} amalga oshirilmagan") from None
-        except Exception as e:  # noqa: BLE001
-            log.warning("katalog bazasi xatosi: %s (%s)", type(e).__name__, getattr(fn, "__name__", "?"))
-            raise MavjudEmas(f"katalog bazasi xatosi ({_xato_matni(e)})") from None
+    def royxat(self, *, holat: str = "", tel: str = "", dan: date | None = None, gacha: date | None = None,
+               call_id: str = "", limit: int = 50, offset: int = 0) -> tuple[list[dict], int, int]:
+        """(qatorlar, jami soni, filtrdagi jami summa). Yangilari birinchi."""
+        with _ro(self.path) as con:
+            if con is None or not _jadval_bor(con, "buyurtmalar"):
+                return [], 0, 0
+            where, p = self._shart(holat=holat, tel=tel, dan=dan, gacha=gacha, call_id=call_id)
+            n, summa = con.execute(f"SELECT COUNT(*), COALESCE(SUM(jami), 0) FROM buyurtmalar WHERE {where}", p
+                                   ).fetchone()
+            rows = con.execute(f"SELECT * FROM buyurtmalar WHERE {where} ORDER BY id DESC LIMIT ? OFFSET ?",
+                               (*p, int(limit), int(offset))).fetchall()
+        return [_buyurtma_qator(r) for r in rows], n, summa
 
-    def _yoq(self) -> str:
-        return self.sabab or "katalog bazasi mavjud emas"
-
-    def sinxronlar(self, limit: int = 50) -> list[dict]:
-        with self._ulan("db") as db:
-            if db is None:
-                raise MavjudEmas(self._yoq())
-            fn = self._metod(db, self.SINXRON)
-            if fn is None:
-                raise MavjudEmas("katalog bazasida sync_runs o'qish metodi yo'q")
-            rows = self._chaqir(fn, **_mos_kw(fn, {"limit": int(limit)}))
-        return [_dict(r) for r in (rows or [])][:limit]
-
-    def holat(self) -> dict | None:
-        """sync_state: last_ok, last_attempt, last_error, data_as_of, active_count ... (W3 state()); yo'q — None."""
-        with self._ulan("db") as db:
-            if db is None:
-                raise MavjudEmas(self._yoq())
-            fn = self._metod(db, self.HOLAT)
-            if fn is None:
+    def ol(self, bid: int) -> dict | None:
+        with _ro(self.path) as con:
+            if con is None or not _jadval_bor(con, "buyurtmalar"):
                 return None
-            st = self._chaqir(fn, **_mos_kw(fn, {}))
-        return _dict(st) if st else None
+            r = con.execute("SELECT * FROM buyurtmalar WHERE id = ?", (int(bid),)).fetchone()
+        return _buyurtma_qator(r) if r else None
 
-    def oxirgi_ok(self, sinxronlar: list[dict] | None = None):
-        st = self.holat()
-        if st is not None:
-            return st.get("last_ok")
-        rows = sinxronlar if sinxronlar is not None else self.sinxronlar()
-        ok = [r.get("finished_at") or r.get("started_at") for r in rows if r.get("ok")]
-        ok = [x for x in ok if x]
-        return max(ok, key=str) if ok else None
+    def sanoq(self) -> dict[str, int]:
+        with _ro(self.path) as con:
+            if con is None or not _jadval_bor(con, "buyurtmalar"):
+                return {}
+            return {r["holat"]: r["n"] for r in con.execute(
+                "SELECT holat, COUNT(*) AS n FROM buyurtmalar GROUP BY holat")}
 
-    def _navbat_bilan(self, ish):
-        """ish(manba, fn_royxat) — navbati bor manbada: avval tarkib ombori (W5), keyin katalog bazasi."""
-        with self._ulan("store") as ombor:
-            fn = self._metod(ombor, self.NAVBAT)
-            if fn is not None:
-                return ish(ombor, fn)
-        with self._ulan("db") as db:
-            fn = self._metod(db, self.NAVBAT)
-            if fn is not None:
-                return ish(db, fn)
-            if db is None and ombor is None:
-                raise MavjudEmas(self.navbat_sabab or self._yoq())
-        raise MavjudEmas("tasdiqlash navbati metodi yo'q" + (f" ({self.navbat_sabab})" if self.navbat_sabab else ""))
-
-    @staticmethod
-    def _element(r) -> dict:
-        d = _dict(r)
-        d["_id"] = next((d[k] for k in ("id", "review_id", "queue_id") if d.get(k) is not None), None)
-        pid = d.get("product_id") or d.get("ox_id") or ""
-        d["_pid"] = str(pid) if pid else ""
-        d["_url"] = d.get("url") or d.get("candidate_url") or ""
-        ext = _loads(d.get("extracted"), d.get("extracted"))
-        d["extracted"] = ext
-        maydonlar = []
-        if isinstance(ext, dict) and isinstance(ext.get("fields"), dict):          # W5 shakli
-            for nom, fv in ext["fields"].items():
-                if isinstance(fv, dict):
-                    qism = [f"uz: {fv['value_uz']}" if fv.get("value_uz") else "",
-                            f"ru: {fv['value_ru']}" if fv.get("value_ru") else "",
-                            f"asl ({fv.get('lang') or '?'}): {fv['value']}" if fv.get("value") else ""]
-                    maydonlar.append((str(fv.get("label") or nom), "\n".join(q for q in qism if q) or "—"))
+    def bugun(self, since_iso: str) -> dict:
+        """Bosh sahifa: shu vaqtdan beri buyurtmalar soni va summasi (bekor qilinganlarsiz) + kutayotganlar."""
+        bosh = {"soni": 0, "summa": 0, "bekor": 0, "kutadi": 0}
+        with _ro(self.path) as con:
+            if con is None or not _jadval_bor(con, "buyurtmalar"):
+                return bosh
+            for r in con.execute("SELECT holat, COUNT(*) AS n, COALESCE(SUM(jami), 0) AS s FROM buyurtmalar "
+                                 "WHERE created_at >= ? GROUP BY holat", (since_iso,)):
+                if r["holat"] == "bekor":
+                    bosh["bekor"] = r["n"]
                 else:
-                    maydonlar.append((str(nom), qiymat_matni(fv)))
-        elif isinstance(ext, dict):
-            maydonlar = [(str(k), qiymat_matni(v)) for k, v in ext.items()]
-        elif ext not in (None, ""):
-            maydonlar = [("Ma'lumot", qiymat_matni(ext))]
-        d["_maydonlar"] = maydonlar
-        return d
+                    bosh["soni"] += r["n"]
+                    bosh["summa"] += r["s"]
+            bosh["kutadi"] = con.execute("SELECT COUNT(*) FROM buyurtmalar WHERE ish_vaqtida = 0 AND holat = 'yangi'"
+                                         ).fetchone()[0]
+        return bosh
 
-    def navbat(self, holat: str = "pending", limit: int = 200) -> list[dict]:
-        def ish(_manba, fn):
-            return self._chaqir(fn, **_mos_kw(fn, {"status": holat, "holat": holat, "limit": int(limit)}))
-        return [self._element(r) for r in (self._navbat_bilan(ish) or [])][:limit]
+    def csv(self, *, holat: str = "", tel: str = "", dan: date | None = None, gacha: date | None = None,
+            ajratgich: str = ";") -> str:
+        """Excel uchun: UTF-8 BOM, standart ';'. Formula in'ektsiyasidan himoya (_csv_xavfsiz)."""
+        rows, _, _ = self.royxat(holat=holat, tel=tel, dan=dan, gacha=gacha, limit=20_000)
+        buf = io.StringIO()
+        buf.write("﻿")
+        w = csv.writer(buf, delimiter=ajratgich, lineterminator="\r\n")
+        w.writerow(["id", "sana", "holat", "yonalish", "telefon", "qongiroq_raqami", "ism", "kompaniya", "manzil",
+                    "moljal", "qavat", "mahsulotlar", "bonus", "jami", "tolov", "qulay_vaqt", "izoh",
+                    "ish_vaqtida", "telegram", "xodim_izoh", "qongiroq_id"])
+        for r in rows:
+            mahsulot = "; ".join(f"{x.get('nom', '')} x {x.get('soni', '')} {x.get('birlik', '')}".strip()
+                                 for x in r["mahsulotlar"])
+            bonus = "; ".join(f"{x.get('nom', '')} x {x.get('soni', '')} {x.get('birlik', '')}".strip()
+                              for x in r["bonus"])
+            w.writerow([_csv_xavfsiz(x) for x in (
+                r.get("id"), r.get("created_at"), r.get("holat"), "chiquvchi" if r.get("yonalish") == "out" else
+                "kiruvchi", r.get("telefon"), r.get("phone"), r.get("ism"), r.get("kompaniya"), r.get("manzil"),
+                r.get("moljal"), r.get("qavat"), mahsulot, bonus, r.get("jami"), r.get("tolov"), r.get("vaqt"),
+                r.get("izoh"), "ha" if r.get("ish_vaqtida") else "yo'q", r.get("telegram"), r.get("xodim_izoh"),
+                r.get("call_id"))])
+        return buf.getvalue()
 
-    def qaror(self, item_id: str, tasdiq: bool, kim: str, izoh: str = "", mahsulot: str = "") -> None:
-        """Tasdiqlash yoki rad etish. item_id — sahifadagi id (matn); haqiqiy id (int yoki str) navbatdan olinadi.
-        mahsulot — bog'lanmagan nomzod uchun "ox:<id>" (W5 approve(product_ids=...)). LookupError — navbatda yo'q.
-        Tasdiqlangan faktni snapshot'ga chiqarish — W3/W5 ishi (QURILISH_REJASI §1)."""
-        holat = "approved" if tasdiq else "rejected"
-        yoq = "nomzod navbatda yo'q (allaqachon ko'rib chiqilgan bo'lishi mumkin)"
 
-        def ish(manba, fn_royxat):
-            rows = self._chaqir(fn_royxat, **_mos_kw(fn_royxat, {"status": "pending", "holat": "pending",
-                                                                  "limit": 1000}))
-            el = next((e for e in map(self._element, rows or []) if str(e["_id"]) == str(item_id)), None)
-            if el is None:
-                raise LookupError(yoq)
-            kw = {"by": kim, "reviewer": kim, "kim": kim, "user": kim, "izoh": izoh, "note": izoh}
-            if tasdiq and mahsulot:
-                kw["product_ids"] = [mahsulot]
-            fn = self._metod(manba, self.QAROR)
-            if fn is not None:
-                kw.update(status=holat, holat=holat, approved=tasdiq, tasdiq=tasdiq)
-            else:
-                fn = self._metod(manba, self.TASDIQ if tasdiq else self.RAD)
-            if fn is None:
-                raise MavjudEmas("tasdiqlash/rad etish metodi yo'q")
-            return self._chaqir(fn, el["_id"], **_mos_kw(fn, kw, birinchisiz=True))
+# ── Lidlar: chiquvchi qo'ng'iroq navbati (jurnal.dial_jobs) ──
+class Lidlar:
+    def __init__(self, path: str):
+        self.path = path
 
-        if self._navbat_bilan(ish) is False:            # W5 reject(): pending bo'lmasa False
-            raise LookupError(yoq)
-        log.info("tarkib nomzodi %s: %s (%s)", item_id, holat, kim)
+    def royxat(self, *, holat: str = "", limit: int = 50, offset: int = 0) -> tuple[list[dict], int]:
+        with _ro(self.path) as con:
+            if con is None or not _jadval_bor(con, "dial_jobs"):
+                return [], 0
+            where, p = ("status = ?", [holat]) if holat else ("1=1", [])
+            jami = con.execute(f"SELECT COUNT(*) FROM dial_jobs WHERE {where}", p).fetchone()[0]
+            rows = con.execute(f"SELECT * FROM dial_jobs WHERE {where} ORDER BY created_at DESC, rowid DESC "
+                               f"LIMIT ? OFFSET ?", (*p, int(limit), int(offset))).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            c = _loads(d.get("context"), {})
+            d["context"] = c if isinstance(c, dict) else {}
+            out.append(d)
+        return out, jami
+
+    def sanoq(self) -> dict[str, int]:
+        with _ro(self.path) as con:
+            if con is None or not _jadval_bor(con, "dial_jobs"):
+                return {}
+            return {r["status"]: r["n"] for r in con.execute(
+                "SELECT status, COUNT(*) AS n FROM dial_jobs GROUP BY status")}
+
+
+# ── Qo'ng'iroq yozuvi (Asterisk MixMonitor: {YOZUV_DIR}/{call_id}.wav) ──
+def yozuv_yol(papka: str | None, call_id: str) -> Path | None:
+    """Yozuv fayli yo'li yoki None. id qat'iy tekshiriladi ([0-9a-fA-F-], 64 gacha) va yakuniy yo'l (symlink
+    ham) papka ichida qolishi shart."""
+    if not papka or not isinstance(call_id, str) or not YOZUV_ID_RE.fullmatch(call_id):
+        return None
+    try:
+        baza = Path(papka).resolve()
+        yol = (baza / f"{call_id}.wav").resolve()
+        if yol.parent != baza or not yol.is_file():
+            return None
+    except (OSError, ValueError):
+        return None
+    return yol

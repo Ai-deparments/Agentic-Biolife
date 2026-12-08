@@ -1,0 +1,23 @@
+[Unit]
+Description=BIOLIFE sog'liq tekshiruvi (port 9096, heartbeat, servislar, dialer, SIP biolife-in) -> Telegram
+After=network-online.target
+
+[Service]
+Type=oneshot
+# root emas: restart — /etc/sudoers.d/biolife-health dagi aniq buyruqlar; SIP holati — biolife-watchdog fayli
+User=biolife
+Group=biolife
+UMask=0027
+WorkingDirectory=/opt/biolife
+ExecStart=/opt/biolife/venv/bin/python /opt/biolife/deploy/biolife/biolife_health.py
+Environment=PYTHONUNBUFFERED=1
+Environment=BIOLIFE_WATCHDOG_REG_FILE=/run/biolife-watchdog/registrations
+Nice=10
+TimeoutStartSec=4min
+# har daqiqadagi start/finish qatorlari journal'ni to'ldirmasin (POYDEVOR 3.2)
+LogLevelMax=notice
+# sudo (biolife-operator restart) ishlashi uchun NoNewPrivileges va ProtectSystem=strict YO'Q; qolgan izolyatsiya bor
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/opt/kumushnur -/etc/kumushnur -/etc/asterisk -/var/lib/asterisk/calls_sun -/var/lib/asterisk/calls -/var/lib/asterisk/calls_kumush -/var/spool/asterisk -/var/log/asterisk -/var/backups

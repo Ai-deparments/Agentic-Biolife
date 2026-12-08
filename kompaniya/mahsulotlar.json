@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "valyuta": "UZS",
+  "izoh": "Biolife mahsulotlari (anketa 2026-10-21). Narx o'zgarsa shu faylni tahrirlang va biolife-operator'ni qayta ishga tushiring. 'ogzaki' — bot ovozda aytadigan shakl (raqamsiz).",
+  "mahsulotlar": [
+    {
+      "kod": "s189",
+      "nom": "Biolife 18,9 l",
+      "ogzaki": "o'n sakkiz butun to'qqiz litrlik Biolife suvi",
+      "ogzaki_qisqa": "o'n sakkiz butun to'qqiz litrlik",
+      "ogzaki_ru": "воды Биолайф по восемнадцать и девять десятых литра",
+      "narx": 22000,
+      "birlik": "dona",
+      "min": 2,
+      "sinonimlar": ["18.9", "18,9", "18", "19", "o'n sakkiz", "o'n to'qqiz", "katta", "kuler", "kulerlik", "baklashka", "bakalashka", "butil", "19 л", "18,9 л", "большая"]
+    },
+    {
+      "kod": "s10",
+      "nom": "Biolife 10 l",
+      "ogzaki": "o'n litrlik Biolife suvi",
+      "ogzaki_qisqa": "o'n litrlik",
+      "ogzaki_ru": "воды Биолайф по десять литров",
+      "narx": 13000,
+      "birlik": "dona",
+      "min": 5,
+      "sinonimlar": ["10", "o'n", "o'n litr", "10 л", "десять"]
+    },
+    {
+      "kod": "s5",
+      "nom": "Biolife 5 l",
+      "ogzaki": "besh litrlik Biolife suvi",
+      "ogzaki_qisqa": "besh litrlik",
+      "ogzaki_ru": "воды Биолайф по пять литров",
+      "narx": 8000,
+      "birlik": "dona",
+      "min": 10,
+      "sinonimlar": ["5", "besh", "besh litr", "5 л", "пять"]
+    },
+    {
+      "kod": "zamzam",
+      "nom": "Zam-zam 0,33 l (blok)",
+      "ogzaki": "nol butun o'ttiz uch litrlik Zam-zam suvi",
+      "ogzaki_qisqa": "Zam-zam",
+      "ogzaki_ru": "воды Зам-зам по ноль тридцать три литра",
+      "narx": 25000,
+      "birlik": "blok",
+      "min": 6,
+      "sinonimlar": ["zam zam", "zamzam", "zam-zam", "0.33", "0,33", "kichik", "shisha", "зам зам", "замзам"]
+    }
+  ],
+  "bonuslar": [
+    {"shart": "s189", "har": 5, "bonus": "zamzam", "soni": 1},
+    {"shart": "s10", "har": 10, "bonus": "zamzam", "soni": 1},
+    {"shart": "s5", "har": 12, "bonus": "zamzam", "soni": 1},
+    {"shart": "zamzam", "har": 2, "bonus": "zamzam", "soni": 1}
+  ]
+}

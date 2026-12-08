@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% import "_makro.html" as mk %}
+{% block content %}
+<p><a href="/buyurtmalar">&larr; buyurtmalar</a></p>
+<h1>Buyurtma #{{ b.id }} {{ mk.buyurtma_belgi(b.holat) }}{% if b.kutadi %} <span class="belgi kutadi">ertalab tasdiqlang</span>{% endif %}</h1>
+{% if ok %}<p class="yaxshi">Saqlandi.</p>{% endif %}
+{% if xabar %}<p class="ogoh">{{ xabar }}</p>{% endif %}
+{% if b.kutadi %}<p class="ogoh qizil">Bu buyurtma ish vaqtidan tashqari qabul qilingan — ertalab mijozga qo'ng'iroq qilib tasdiqlang.</p>{% endif %}
+
+<h2>Mahsulotlar</h2>
+<div class="jadval-o">
+<table>
+  <thead><tr><th>Nom</th><th>Soni</th><th>Birlik</th><th>Narx</th><th>Summa</th></tr></thead>
+  <tbody>
+  {% for x in b.mahsulotlar %}
+    <tr><td>{{ x.get("nom") }}</td><td>{{ x.get("soni") }}</td><td>{{ x.get("birlik") }}</td><td class="pul">{{ x.get("narx") | pul }}</td><td class="pul">{{ x.get("summa") | pul }}</td></tr>
+  {% else %}
+    <tr><td colspan="5" class="bosh">Mahsulot yo'q.</td></tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr><th colspan="4">Jami</th><th class="pul">{{ b.jami | pul }} so'm</th></tr></tfoot>
+</table>
+</div>
+
+{% if b.bonus %}
+<h2>Bonus</h2>
+<div class="jadval-o">
+<table>
+  <thead><tr><th>Nom</th><th>Soni</th><th>Birlik</th><th>Sabab</th></tr></thead>
+  <tbody>
+  {% for x in b.bonus %}
+    <tr><td>{{ x.get("nom") }}</td><td>{{ x.get("soni") }}</td><td>{{ x.get("birlik") }}</td><td>{{ x.get("sabab") or "—" }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+
+<h2>Mijoz va yetkazish</h2>
+<div class="jadval-o">
+<table class="kv">
+  <tr><th>Sana</th><td>{{ b.created_at | vaqt(true) }}{% if b.updated_at and b.updated_at != b.created_at %} <span class="xira">(yangilangan: {{ b.updated_at | vaqt }})</span>{% endif %}</td></tr>
+  <tr><th>Telefon</th><td><a href="/mijozlar?tel={{ b.telefon | urlencode }}">{{ b.telefon | tel }}</a>{% if farqli %} <span class="xira">· qo'ng'iroq qilgan raqam:</span> <a href="/mijozlar?tel={{ b.phone | urlencode }}">{{ b.phone | tel }}</a>{% endif %}</td></tr>
+  <tr><th>Ism</th><td>{{ b.ism or "—" }}</td></tr>
+  <tr><th>Kompaniya</th><td>{{ b.kompaniya or "—" }}</td></tr>
+  <tr><th>Manzil</th><td class="pre">{{ b.manzil }}</td></tr>
+  <tr><th>Mo'ljal</th><td class="pre">{{ b.moljal or "—" }}</td></tr>
+  <tr><th>Qavat</th><td>{{ b.qavat or "—" }}</td></tr>
+  <tr><th>To'lov</th><td>{{ b.tolov or "—" }}</td></tr>
+  <tr><th>Qulay vaqt</th><td>{{ b.vaqt or "—" }}</td></tr>
+  <tr><th>Izoh</th><td class="pre">{{ b.izoh or "—" }}</td></tr>
+  <tr><th>Yo'nalish</th><td>{{ "chiquvchi (lid)" if b.yonalish == "out" else "kiruvchi" }}</td></tr>
+  <tr><th>Ish vaqtida</th><td>{{ "ha" if b.ish_vaqtida else "yo'q (ish vaqtidan tashqari)" }}</td></tr>
+  <tr><th>Telegram</th><td>{{ mk.tg_belgi(b) }}{% if b.telegram %} <span class="xira">{{ b.telegram }}</span>{% endif %}</td></tr>
+  <tr><th>Qo'ng'iroq</th><td>{% if b.call_id %}<a href="/qongiroqlar/{{ b.call_id }}">{{ qong.started_at | vaqt if qong else b.call_id }}</a>{% if qong %} · {{ qong.duration_s | davomiylik }}{% endif %}{% else %}—{% endif %}</td></tr>
+</table>
+</div>
+
+<h2>Xodim izohi</h2>
+{% if b.xodim_izoh %}<div class="pre izoh">{{ b.xodim_izoh }}</div>{% else %}<p class="xira">Hali izoh yo'q.</p>{% endif %}
+
+<h2>Holatni o'zgartirish</h2>
+<form method="post" action="/buyurtmalar/{{ b.id }}/holat" class="holat-forma">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Yangi holat
+    <select name="holat">
+      {% for h in BUYURTMA_HOLATLARI %}<option value="{{ h }}"{% if h == b.holat %} selected{% endif %}>{{ BUYURTMA_HOLAT_NOMI[h] }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Izoh <textarea name="izoh" rows="3" maxlength="2000" placeholder="mijoz bilan gaplashildi, kuryer, sabab...">{{ b.xodim_izoh or "" }}</textarea></label>
+  <button type="submit">Saqlash</button>
+</form>
+{% endblock %}

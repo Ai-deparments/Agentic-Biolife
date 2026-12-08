@@ -9,11 +9,12 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
-# KUMUSH: bu nusxa KUMUSH NUR repo'si bo'lsa (deploy/kumush bor) — to'xtaydi: bu Sun skripti /opt/sunhightech ga yozadi
-# va umumiy serverdagi Sun-Hightech'ni buzadi. Kumush uchun FAQAT: sudo bash deploy/kumush/install.sh (ORNATISH.md)
-if [ -d "$SRC/deploy/kumush" ]; then
-  echo "  ⛔ Bu KUMUSH NUR repo'si: yangilash.sh Sun-Hightech'niki (/opt/sunhightech) — ishlatilmaydi."
-  echo "     Kumush uchun: sudo bash deploy/kumush/install.sh --dry-run   (ORNATISH.md)"
+# BIOLIFE (Kumush'dan): bu nusxa Biolife yoki Kumush repo'si bo'lsa (deploy/biolife yoki deploy/kumush bor) — to'xtaydi:
+# bu Sun skripti /opt/sunhightech ga yozadi va umumiy serverdagi Sun-Hightech'ni buzadi.
+# Biolife uchun FAQAT: sudo bash deploy/biolife/install.sh (ORNATISH.md)
+if [ -d "$SRC/deploy/biolife" ] || [ -d "$SRC/deploy/kumush" ]; then
+  echo "  ⛔ Bu Sun-Hightech repo'si emas: yangilash.sh Sun-Hightech'niki (/opt/sunhightech) — ishlatilmaydi."
+  echo "     Biolife uchun: sudo bash deploy/biolife/install.sh --dry-run   (ORNATISH.md)"
   exit 1
 fi
 APP=/opt/sunhightech

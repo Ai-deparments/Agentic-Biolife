@@ -24,7 +24,9 @@ def test_call_file():
     job = {"id": "ab" * 16, "phone": "+998 93 111 22 33", "lead_id": 42}
     t = D.callfile_text(job, "sun-out", ring=40, callerid="", fmt="998{raqam9}")
     assert t.splitlines()[0] == "Channel: PJSIP/998931112233@sun-out"
-    assert "Context: sun-chiquvchi" in t and f"Setvar: SUN_JOB={'ab' * 16}" in t and "Setvar: SUN_LEAD=42" in t
+    # BIOLIFE: Context sozlanadi (DIALER_CONTEXT) — Biolife standarti biolife-chiquvchi (Sun'da sun-chiquvchi)
+    assert D.CALL_CONTEXT == "biolife-chiquvchi" and D.CALL_PREFIX == "biolife_"
+    assert f"Context: {D.CALL_CONTEXT}" in t and f"Setvar: SUN_JOB={'ab' * 16}" in t and "Setvar: SUN_LEAD=42" in t
     assert "Setvar: SUN_PHONE=931112233" in t and "Archive: yes" in t and "MaxRetries: 0" in t
     assert D.dial_string("931112233", "{raqam9}") == "931112233"
     try:
@@ -142,8 +144,9 @@ def test_asterisk_olmasa_fayl_ochiriladi():
 
 def test_oldingi_fayl_bor_bolsa_kutadi():
     d = _dialer("Completed", "tugadi")
-    open(os.path.join(d.outgoing, "sun_eski_1_1.call"), "w").close()
-    assert d.step() == "kutilmoqda"
+    open(os.path.join(d.outgoing, "sun_boshqa_1_1.call"), "w").close()     # BIOLIFE: Sun dialerining fayli — bizniki emas
+    open(os.path.join(d.outgoing, f"{D.CALL_PREFIX}eski_1_1.call"), "w").close()
+    assert d.step() == "kutilmoqda" and d.pending_files() == [f"{D.CALL_PREFIX}eski_1_1.call"]
 
 
 def test_bir_raqamga_bir_marta():

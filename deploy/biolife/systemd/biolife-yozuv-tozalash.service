@@ -1,0 +1,28 @@
+[Unit]
+Description=BIOLIFE: YOZUV_SAQLASH_KUN dan eski qo'ng'iroq yozuvlarini o'chirish (/var/spool/asterisk/monitor/biolife)
+# biolife-tozalash.timer -> biolife-tozalash.service (Wants=) shuni ham ishga tushiradi. Xatoda — Telegram (PII
+# muddatidan oshib saqlanmasin)
+OnFailure=biolife-alert@%n.service
+
+[Service]
+Type=oneshot
+# asterisk: yozuvlar papkasi egasi (asterisk:biolife 2750). biolife o'chira olmaydi (yozuvlarni faqat o'qiydi)
+User=asterisk
+Group=asterisk
+Nice=10
+IOSchedulingClass=idle
+# standart 30 kun; install.sh .env dagi YOZUV_SAQLASH_KUN ni drop-in bilan yozadi
+# (biolife-yozuv-tozalash.service.d/10-muddat.conf)
+Environment=YOZUV_SAQLASH_DAQIQA=43200
+# faqat oddiy fayllar, faqat shu papka (symlink kuzatilmaydi); "-" YO'Q — o'chirib bo'lmasa alert
+ExecStart=/usr/bin/find /var/spool/asterisk/monitor/biolife -mindepth 1 -maxdepth 1 -type f -mmin +${YOZUV_SAQLASH_DAQIQA} -delete
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/spool/asterisk/monitor/biolife
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/opt -/etc/asterisk -/var/lib/asterisk -/var/backups

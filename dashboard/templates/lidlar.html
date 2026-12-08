@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% import "_makro.html" as mk %}
+{% block content %}
+<h1>Lidlar <small class="xira">chiquvchi qo'ng'iroq navbati · {{ jami }} ta</small></h1>
+{% if not dialer_yoqiq %}<p class="ogoh qizil">Chiquvchi qo'ng'iroq o'chiq — lidlar navbatda kutadi (<code>DIALER_YOQIQ=0</code>). Bot hozircha ularga qo'ng'iroq qilmaydi.</p>{% endif %}
+{% if xabar %}<p class="{{ 'yaxshi' if ok else 'ogoh' }}">{{ xabar }}</p>{% endif %}
+
+<nav class="tablar">
+  <a href="/lidlar"{% if not holat %} class="faol"{% endif %}>Hammasi</a>
+  {% for h in LID_HOLATLARI %}
+  <a href="/lidlar?holat={{ h }}"{% if holat == h %} class="faol"{% endif %}>{{ LID_HOLAT_NOMI[h] }} <span class="xira">({{ sanoq.get(h, 0) }})</span></a>
+  {% endfor %}
+</nav>
+
+<div class="jadval-o">
+<table>
+  <thead><tr><th>Ism</th><th>Telefon</th><th>Manba</th><th>Holat</th><th>Urinish</th><th>Oxirgi natija</th><th>Keyingi</th><th>Qo'shildi</th></tr></thead>
+  <tbody>
+  {% for j in rows %}
+    <tr>
+      <td>{{ j.name or "—" }}{% if j.context.get("sorov") %}<br><small class="xira">{{ j.context.get("sorov") }}</small>{% endif %}</td>
+      <td class="nw"><a href="/mijozlar?tel={{ j.phone | urlencode }}">{{ j.phone }}</a></td>
+      <td>{{ j.context.get("manba") or "—" }}</td>
+      <td>{{ mk.lid_belgi(j.status) }}</td>
+      <td>{{ j.attempts or 0 }}</td>
+      <td>{{ j.last_result or "—" }}{% if j.call_id %} <a href="/qongiroqlar/{{ j.call_id }}">qo'ng'iroq</a>{% endif %}</td>
+      <td class="nw">{% if j.status in ("navbatda", "qayta") %}{{ j.next_at | vaqt }}{% else %}—{% endif %}</td>
+      <td class="nw">{{ j.created_at | vaqt }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="bosh">Lid yo'q.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{{ mk.sahifalash("/lidlar", qs, sahifa, sahifalar) }}
+
+<h2>Lid qo'shish</h2>
+<form method="post" action="/lidlar" class="filtr forma-blok">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Telefon <input name="telefon" required maxlength="20" inputmode="tel" placeholder="90 123 45 67"></label>
+  <label>Ism <input name="ism" maxlength="100"></label>
+  <label>Manba
+    <select name="manba">{% for m in LID_MANBALAR %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select>
+  </label>
+  <label class="keng">So'rov <input name="sorov" maxlength="300" placeholder="mijoz nima so'ragan"></label>
+  <label class="keng">Izoh <input name="izoh" maxlength="300"></label>
+  <button type="submit">Navbatga qo'shish</button>
+</form>
+
+<h2>CSV yuklash</h2>
+<form method="post" action="/lidlar/csv" enctype="multipart/form-data" class="filtr forma-blok">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>CSV fayl (UTF-8) <input type="file" name="fayl" accept=".csv,text/csv" required></label>
+  <button type="submit">Yuklash</button>
+  <span class="xira">Ustunlar: <code>telefon</code> (yoki <code>phone</code>), <code>ism</code> (<code>name</code>), <code>manba</code>, <code>sorov</code>, <code>izoh</code>. Ko'pi bilan {{ lid_max }} qator.</span>
+</form>
+{% endblock %}

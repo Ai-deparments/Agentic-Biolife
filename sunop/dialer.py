@@ -14,10 +14,12 @@ To'xtatish: data/dialer_pauza faylini yarating (o'chirsangiz — davom etadi) yo
 """
 
 import csv
+import json
 import os
 import re
 import shutil
 import socket
+import threading
 import time
 from datetime import datetime, timedelta
 
@@ -25,16 +27,26 @@ from . import jurnal, odoo_sync
 from .business import now_tashkent
 from .config import (
     BRIDGE_HOST, BRIDGE_PORT, CALLERID, DATA_DIR, DIAL_FORMAT, DIALER_CSV, DIALER_JIRINGLASH_S, DIALER_KUNLAR,
+    DIALER_QAYTA_CSV,
     DIALER_MANBA, DIALER_ORALIQ_DAQIQA, DIALER_PAUZA_S, DIALER_SOAT, DIALER_URINISH, DIALER_YANGILASH_S,
     DIALER_YOQIQ,
     MAX_CALL_SECS, OUTGOING_DIR, OUTGOING_DONE_DIR, SPOOL_TMP_DIR, out_endpoint,
 )
 from .text_utils import local9
+from . import config as _config
 
+# BIOLIFE: call-file Context va nomi prefiksi sozlanadi — umumiy /var/spool/asterisk/outgoing da Sun dialeri bilan
+# aralashmasin (Sun config.py da bu nomlar yo'q — avvalgidek "sun-chiquvchi" / "sun_")
+CALL_CONTEXT = getattr(_config, "DIALER_CONTEXT", "") or "sun-chiquvchi"
+CALL_PREFIX = getattr(_config, "DIALER_PREFIKS", "") or "sun_"
 PAUSE_FILE = os.path.join(DATA_DIR, "dialer_pauza")
 # SIGTERM'dan keyin davom etayotgan qo'ng'iroq natijasini shuncha kutadi (sun-dialer.service TimeoutStopSec=180)
 STOP_GRACE_SECS = 150
 STOPPED = "to'xtatildi"
+# BIOLIFE: bir vaqtda nechta chiquvchi qo'ng'iroq (har biri o'z oqimida, o'z call-file prefiksi bilan). Navbatdan ish
+# olish (topish + "terilmoqda") qulf ostida — ikki oqim bitta ishni olmaydi
+DIALER_PARALLEL = max(1, min(int(getattr(_config, "DIALER_PARALLEL", 1) or 1), 3))
+_CLAIM_LOCK = threading.Lock()
 
 
 def log(msg: str):
@@ -112,7 +124,7 @@ def callfile_text(job: dict, endpoint: str, ring: int = DIALER_JIRINGLASH_S, cal
     lines = [f"Channel: PJSIP/{dial}@{endpoint}"]
     if callerid:
         lines.append(f"CallerID: {callerid}")
-    lines += ["MaxRetries: 0", "RetryTime: 3600", f"WaitTime: {int(ring)}", "Context: sun-chiquvchi", "Extension: s",
+    lines += ["MaxRetries: 0", "RetryTime: 3600", f"WaitTime: {int(ring)}", f"Context: {CALL_CONTEXT}", "Extension: s",
               "Priority: 1", f"Setvar: SUN_PHONE={local9(job['phone'])}", f"Setvar: SUN_LEAD={job.get('lead_id') or 0}",
               f"Setvar: SUN_JOB={job['id']}", "Archive: yes"]
     return "\n".join(lines) + "\n"
@@ -139,7 +151,7 @@ def bridge_alive(host: str = BRIDGE_HOST, port: int = BRIDGE_PORT) -> bool:
 class Dialer:
     def __init__(self, outgoing: str = OUTGOING_DIR, done: str = OUTGOING_DONE_DIR, tmp: str = SPOOL_TMP_DIR,
                  source: str = DIALER_MANBA, sleep=time.sleep, clock=now_tashkent, poll: float = 1.0,
-                 mono=time.monotonic):
+                 mono=time.monotonic, slot: int = 0):
         self.outgoing, self.done, self.tmp, self.source = outgoing, done, tmp, source
         self.sleep, self.clock, self.poll, self.mono = sleep, clock, poll, mono
         self.last_refresh = 0.0
@@ -147,10 +159,17 @@ class Dialer:
         self.pause_until = 0.0
         self.stopping = False                    # SIGTERM/SIGINT keldi — yangi qo'ng'iroq yo'q
         self.stop_deadline = 0.0
+        # BIOLIFE: parallel oqim raqami. 0 — asosiy (prefiks avvalgidek); 1, 2 — "<prefiks>s<N>_" (hex emas: asosiy
+        # oqimning call-file'lari bilan aralashmaydi)
+        self.slot = slot
+        self.prefix = CALL_PREFIX if slot == 0 else f"{CALL_PREFIX}s{slot}_"
+        self.siblings: list["Dialer"] = []
 
     def request_stop(self, grace: float = STOP_GRACE_SECS) -> None:
         """Signal ishlovchisidan chaqiriladi: davom etayotgan qo'ng'iroq natijasi grace soniyagacha kutiladi.
         Ikkinchi signal — darhol (ish baribir "qayta" ga qaytariladi)."""
+        for s in self.siblings:
+            s.request_stop(grace)
         if self.stopping:
             self.stop_deadline = self.mono()
             return
@@ -188,35 +207,46 @@ class Dialer:
         return added
 
     def _csv_rows(self) -> list[dict]:
-        if not os.path.exists(DIALER_CSV):
-            return []
         out = []
-        with open(DIALER_CSV, encoding="utf-8-sig") as f:
-            for r in csv.DictReader(f):
-                phone = local9(r.get("telefon") or r.get("phone") or "")
-                if phone:
-                    ism = (r.get("ism") or r.get("name") or "").strip()
-                    out.append({"phone": phone, "name": ism, "lead_id": None,
-                                "context": {"ism": ism.split()[0] if ism else "", "izoh": (r.get("izoh") or "")[:300]}})
+        # BIOLIFE: qo'lda yuklangan lidlar + har kuni biolife-qayta-mijoz yozadigan qaytgan mijozlar ro'yxati
+        for path in (DIALER_CSV, DIALER_QAYTA_CSV):
+            if not path or not os.path.exists(path):
+                continue
+            with open(path, encoding="utf-8-sig") as f:
+                for r in csv.DictReader(f):
+                    phone = local9(r.get("telefon") or r.get("phone") or "")
+                    if phone:
+                        ism = (r.get("ism") or r.get("name") or "").strip()
+                        ctx = {"ism": ism.split()[0] if ism else "", "izoh": (r.get("izoh") or "")[:300]}
+                        for k in ("manba", "sorov", "sana", "manzil"):
+                            if (r.get(k) or "").strip():
+                                ctx[k] = r[k].strip()[:120]
+                        out.append({"phone": phone, "name": ism, "lead_id": None, "context": ctx})
         return out
 
     # ── Qo'ng'iroq ──
     def pending_files(self) -> list[str]:
         """Outgoing'da qolgan bizning call-file'lar: qo'ng'iroq hali davom etyapti yoki eski qoldiq."""
         try:
-            return sorted(n for n in os.listdir(self.outgoing) if n.startswith("sun_") and n.endswith(".call"))
+            names = [n for n in os.listdir(self.outgoing) if n.startswith(self.prefix) and n.endswith(".call")]
         except OSError:
             return []
+        if self.slot == 0:                       # boshqa oqimlarning fayllari ("<prefiks>s1_...") — ularniki
+            names = [n for n in names if not re.match(re.escape(CALL_PREFIX) + r"s\d+_", n)]
+        return sorted(names)
 
     def place(self, job: dict) -> str:
         """Call-file'ni atomar joylaydi (tmp -> outgoing). Nomi har safar yangi (eski fayl ustiga yozilmasin)."""
-        name = f"sun_{job['id']}_{int(job.get('attempts') or 0) + 1}_{int(time.time())}.call"
+        name = f"{self.prefix}{job['id']}_{int(job.get('attempts') or 0) + 1}_{int(time.time())}.call"
         text = callfile_text(job, out_endpoint())
         os.makedirs(self.tmp, exist_ok=True)
         tmp_path = os.path.join(self.tmp, name)
         with open(tmp_path, "w", encoding="utf-8") as f:
             f.write(text)
-        os.chmod(tmp_path, 0o644)                # Asterisk (egasi emas) o'qiy olsin
+        # BIOLIFE: 0664 (avval 0644) — Asterisk (egasi emas) call-file'ga "StartRetry:"/"Status:" qatorlarini YOZADI
+        # (pbx_spool.c); yoza olmasa dialer 15 s da "spooler ishlamayapti" deb faylni o'chirardi (mijoz telefoni hali
+        # jiringlab turganda). Ruxsat deploy'dagi tmp_biolife default ACL (u:asterisk:rw) orqali — mask guruh bitidan
+        os.chmod(tmp_path, 0o664)
         try:
             os.rename(tmp_path, os.path.join(self.outgoing, name))
         except OSError:                          # boshqa diskda — nusxa
@@ -309,10 +339,23 @@ class Dialer:
             jurnal.update_job(job["id"], status="gaplashildi", attempts=attempts, last_result=outcome)
             log(f"{job['phone']}: gaplashildi — lid Odoo'ga bot yozadi")
             return
+        # BIOLIFE: kompaniyaning bir nechta raqami (context.telefonlar) — birinchisi ko'tarmasa, darhol keyingisiga
+        # (urinish hisoblanmaydi); hammasi javobsiz bo'lsa — keyingi urinish yana birinchisidan
+        ctx = job.get("context") or {}
+        phones = [p for p in (ctx.get("telefonlar") or []) if p]
+        idx = int(ctx.get("tel_idx") or 0)
+        if outcome == "javobsiz" and idx + 1 < len(phones):
+            jurnal.update_job(job["id"], status="qayta", phone=phones[idx + 1], last_result=outcome,
+                              context=json.dumps(dict(ctx, tel_idx=idx + 1), ensure_ascii=False),
+                              next_at=jurnal.now_iso(self.clock()))
+            log(f"{job['phone']}: javobsiz — kompaniyaning keyingi raqamiga ({idx + 2}/{len(phones)})")
+            return
+        birinchi = ({"phone": phones[0], "context": json.dumps(dict(ctx, tel_idx=0), ensure_ascii=False)}
+                    if phones and idx else {})
         if attempts < DIALER_URINISH:
             nxt = self.clock() + timedelta(minutes=DIALER_ORALIQ_DAQIQA)
             jurnal.update_job(job["id"], status="qayta", attempts=attempts, last_result=outcome,
-                              next_at=jurnal.now_iso(nxt))
+                              next_at=jurnal.now_iso(nxt), **birinchi)
             log(f"{job['phone']}: {outcome} ({attempts}/{DIALER_URINISH}) — {DIALER_ORALIQ_DAQIQA} daqiqadan keyin qayta")
             return
         jurnal.update_job(job["id"], status="javobsiz", attempts=attempts, last_result=outcome)
@@ -350,22 +393,23 @@ class Dialer:
             return "tanaffus"
         if self.pending_files():
             return "kutilmoqda"
-        if self.mono() - self.last_refresh >= DIALER_YANGILASH_S or not self.last_refresh:
+        if self.slot == 0 and (self.mono() - self.last_refresh >= DIALER_YANGILASH_S or not self.last_refresh):
             self.last_refresh = self.mono()
             self.refresh()
         now = self.clock()
         if not within_hours(now):
             return "ish_vaqti_emas"
-        job = jurnal.next_due_job(now)
-        if not job:
-            return "bosh"
-        if not bridge_alive():
-            return "bot_ishlamayapti"
-        if not self._still_callable(job):
-            jurnal.update_job(job["id"], status="bekor", last_result="Odoo'da o'zgargan")
-            log(f"{job['phone']}: lid Odoo'da o'zgargan (bosqich/teg) — qo'ng'iroq qilinmaydi")
-            return "bekor"
-        jurnal.update_job(job["id"], status="terilmoqda")
+        with _CLAIM_LOCK:                           # parallel oqimlar bitta ishni ikki marta olmasin
+            job = jurnal.next_due_job(now)
+            if not job:
+                return "bosh"
+            if not bridge_alive():
+                return "bot_ishlamayapti"
+            if not self._still_callable(job):
+                jurnal.update_job(job["id"], status="bekor", last_result="Odoo'da o'zgargan")
+                log(f"{job['phone']}: lid Odoo'da o'zgargan (bosqich/teg) — qo'ng'iroq qilinmaydi")
+                return "bekor"
+            jurnal.update_job(job["id"], status="terilmoqda")
         try:
             name = self.place(job)
         except ValueError as e:                     # raqam noto'g'ri — hech qachon bo'lmaydi
@@ -387,13 +431,27 @@ class Dialer:
             log(f"{n} ta to'xtab qolgan ish 30 daqiqadan keyin qayta navbatga qo'yildi")
         cid = default_callerid() or "yo'q"
         log(f"ishga tushdi: manba {self.source}, soat {DIALER_SOAT}, kunlar {DIALER_KUNLAR}, endpoint {out_endpoint()}, "
-            f"format {DIAL_FORMAT}, CallerID {cid}")
+            f"format {DIAL_FORMAT}, CallerID {cid}, parallel {DIALER_PARALLEL}")
         warn = dial_format_warning()
         if warn:
             log(warn)
         if not default_callerid():
             log("⚠ CallerID yo'q (CALLERID bo'sh, SIP_OUT_USER/SIP_IN_USER raqam emas) — provayder 603 Decline "
                 "qilishi mumkin")
+        # BIOLIFE: qo'shimcha oqimlar (DIALER_PARALLEL); to'xtatish signali asosiy oqim orqali hammasiga yetadi
+        threads = []
+        for slot in range(1, DIALER_PARALLEL if self.slot == 0 else 1):
+            s = Dialer(self.outgoing, self.done, self.tmp, self.source, self.sleep, self.clock, self.poll, self.mono,
+                       slot=slot)
+            self.siblings.append(s)
+            t = threading.Thread(target=s._loop, name=f"dialer-{slot}", daemon=True)
+            t.start()
+            threads.append(t)
+        self._loop()
+        for t in threads:
+            t.join(STOP_GRACE_SECS + 30)
+
+    def _loop(self):
         messages = {
             "o'chiq": "DIALER_YOQIQ=1 emas — chiquvchi qo'ng'iroq o'chiq",
             "pauza": "pauza (data/dialer_pauza bor)", "ish_vaqti_emas": "ish vaqti emas — kutyapman",

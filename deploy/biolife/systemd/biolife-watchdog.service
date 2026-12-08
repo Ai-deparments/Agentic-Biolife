@@ -1,0 +1,23 @@
+[Unit]
+Description=BIOLIFE SIP kuzatuvchisi (biolife-in registratsiyasi; umumiy Asterisk'ni HECH QACHON restart qilmaydi)
+After=asterisk.service
+
+[Service]
+Type=oneshot
+# install.sh skriptni root:root 0755 qilib /usr/local/sbin ga qo'yadi (root biolife yoza oladigan kodni ishlatmasin)
+ExecStart=/usr/local/sbin/biolife-watchdog
+Environment=BIOLIFE_APP=/opt/biolife
+TimeoutStartSec=2min
+# har daqiqadagi start/finish qatorlari journal'ni to'ldirmasin (POYDEVOR 3.2): faqat notice va undan yuqori
+LogLevelMax=notice
+PrivateTmp=yes
+# ── Izolyatsiya (root): kerak — Asterisk CLI soketi (asterisk -rx), /var/log/asterisk (o'qish), o'z holat papkasi
+#    /run/biolife-watchdog (biolife_health o'qiydi — restartlar orasida saqlanadi) va alert uchun biolife data/
+ProtectSystem=strict
+RuntimeDirectory=biolife-watchdog
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+ReadWritePaths=-/opt/biolife/data
+ProtectHome=read-only
+PrivateDevices=yes
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/opt/kumushnur -/etc/kumushnur -/var/lib/asterisk/calls_sun -/var/lib/asterisk/calls -/var/lib/asterisk/calls_kumush -/var/spool/asterisk -/var/backups

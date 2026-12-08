@@ -1,0 +1,131 @@
+; BIOLIFE AI operator (Madina): Uztelecom (utel) SIP liniyasi (PJSIP), KIRUVCHI + CHIQUVCHI, bitta akkaunt.
+; Shablon: deploy/biolife/asterisk/pjsip_biolife.conf.tmpl -> /etc/asterisk/pjsip_biolife.conf (egasi asterisk, 0400:
+; parol bor, asterisk guruhidagi boshqa foydalanuvchilar ham o'qiy olmaydi). Yaratadi: deploy/biolife/install.sh
+; (.env dagi SIP_* qiymatlardan). Qo'lda tahrir qilmang: .env ni o'zgartirib, install.sh ni qayta ishga tushiring.
+; Asosiy /etc/asterisk/pjsip.conf ga faqat bitta qator qo'shiladi:  #include pjsip_biolife.conf
+;
+; Anketa (KOMPANIYA.md §8): server utc367.utel.uz, registratsiya (login + parol), 3 kanal. Login va CallerID raqami
+; reklama raqami 55 500 25 55 bilan bir xil emas [?] SAVOLLAR T1-T6.
+;
+; DIQQAT: bitta SIP akkaunt faqat BIR joyda ro'yxatdan o'tadi. Anketada "boshqa joyda ham ro'yxatdan o'tgan: Ha"
+; (SAVOLLAR T3): botni ulashdan OLDIN u yerdan o'chiring yoki alohida akkaunt oling, aks holda qo'ng'iroqlar adashadi.
+;
+; Transport YARATILMAYDI: shu serverdagi mavjud [{{TRANSPORT}}] (Sun/Adamari'niki, UDP 5060) ishlatiladi. Server
+; public IP'li (NAT yo'q), shuning uchun external_* sozlamasi kerak emas; u ham xost darajasi, bu fayl unga tegmaydi.
+; Tanlangan usul: {{SIP_USUL}}  (.env: SIP_USUL=reg | ip)
+;
+; CHIQUVCHI yo'l (Kumush'dan farqi: u faqat kiruvchi edi) — faqat ikki manbadan:
+;   1) biolife-dialer call-file'i (Channel: PJSIP/<9 raqam>@biolife-in, Context: biolife-chiquvchi);
+;   2) bosh operatorga jonli ulash (extensions_biolife.conf, OPERATOR_ULASH=1, raqam .env dagi qat'iy qiymat).
+;   Shuning uchun type=aor (contact + qualify) va endpoint'da outbound_auth BOR. Himoya qatlamlari:
+;   - kiruvchi kontekst (biolife-kiruvchi) dan Dial() faqat 2) yo'lida; boshqa dialplan bu endpoint'ga havola qilsa
+;     install.sh to'xtaydi (biolife_conf.py check_asterisk);
+;   - identify_by=ip: endpoint From-username bo'yicha TANLANMAYDI (5060 ga yeta oladigan istalgan xost "From:
+;     biolife-in" bilan parolsiz INVITE yuborib, bizning kontekstga soxta raqam bilan kirardi);
+;   - max_contacts=0: tashqaridan REGISTER bilan kontakt qo'shib bo'lmaydi; REFER/SUBSCRIBE o'chiq;
+;   - OXIRGI TO'SIQ: utel akkauntida xalqaro qo'ng'iroqlar BLOKLANGAN bo'lishi shart (SAVOLLAR T4, ORNATISH.md §2) —
+;     umumiy serverda Asterisk CLI yoki call-file spool'iga kira oladigan har kim bu trunk'dan qo'ng'iroq qila oladi.
+
+; >>> REG: registratsiya varianti (standart, SIP_USUL=reg). Asterisk utel'ga REGISTER yuboradi; kelgan INVITE line=yes
+;     belgisi orqali shu endpoint'ga bog'lanadi (bir xil softswitch'dagi boshqa trunk'lar bilan adashmaydi).
+[biolife-in]
+type=registration
+transport={{TRANSPORT}}
+outbound_auth=biolife-in-auth
+server_uri=sip:{{SIP_SERVER}}
+client_uri=sip:{{SIP_USER}}@{{SIP_DOMAIN}}
+contact_user={{SIP_USER}}
+expiration=300
+retry_interval=30
+; 403 dan keyin tez qayta urinmaslik: ketma-ket noto'g'ri parolda akkaunt ~180 s bloklanishi mumkin
+forbidden_retry_interval=300
+fatal_retry_interval=60
+max_retries=10000
+; standart "yes": bitta rad javobidan keyin reload'gacha qayta urinmaydi (POYDEVOR 2.2)
+auth_rejection_permanent=no
+line=yes
+endpoint=biolife-in
+
+[biolife-in-auth]
+type=auth
+auth_type=userpass
+username={{SIP_AUTH_USER}}
+password={{SIP_PASS}}
+
+; Chiquvchi qo'ng'iroq manzili (dialer va bosh operatorga ulash). qualify — liniya holati (pjsip show contacts)
+[biolife-in]
+type=aor
+contact=sip:{{SIP_SERVER}}
+qualify_frequency=60
+; tashqaridan REGISTER bilan kontakt qo'shib bo'lmaydi (faqat yuqoridagi qat'iy contact)
+max_contacts=0
+
+[biolife-in]
+type=endpoint
+transport={{TRANSPORT}}
+; kiruvchi qo'ng'iroq faqat botga: biolife-kiruvchi -> biolife-bot (Dial faqat bosh operatorga ulashda)
+context=biolife-kiruvchi
+; From-username bo'yicha tanlash yo'q (parolsiz soxta INVITE) — faqat registratsiya (line) va IP (identify)
+identify_by=ip
+disallow=all
+allow=alaw,ulaw
+aors=biolife-in
+; chiquvchi INVITE (va bot go'shak qo'yganda BYE) provayder so'roviga (401/407) shu login bilan javob beradi
+outbound_auth=biolife-in-auth
+; From: <SIP login>@<domen> — utel registratsiyadagi akkauntni kutadi ("Anonymous" -> 603 Decline, POYDEVOR 2.9).
+; callerid= ATAYLAB YO'Q: u kiruvchi qo'ng'iroqdagi mijoz raqamini bizniki bilan almashtirib yuborardi
+from_user={{SIP_USER}}
+from_domain={{SIP_DOMAIN}}
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+dtmf_mode=rfc4733
+; media o'lsa (provayder RTP yubormay qo'ysa) qo'ng'iroqni shuncha soniyada uzadi (POYDEVOR 3.1; 0 — o'chiq)
+rtp_timeout={{RTP_TIMEOUT}}
+; REFER (o'tkazish) va SUBSCRIBE yo'q: qo'ng'iroqni SIP orqali boshqa raqamga burib bo'lmaydi (toll-fraud yo'li)
+allow_transfer=no
+allow_subscribe=no
+; <<< REG
+
+; >>> REG_IDENTIFY: softswitch IP'sidan kelgan INVITE ham shu endpoint'ga (provayder line belgisini tashlab yuborsa).
+;     Shu IP boshqa trunk'da ham bo'lsa (masalan Adamari'ning cc233.utel.uz i bilan bir IP) install.sh buni
+;     o'chiradi: boshqa kompaniya qo'ng'irog'i botga tushmasin.
+[biolife-in-identify]
+type=identify
+endpoint=biolife-in
+match={{SIP_MATCH}}
+; <<< REG_IDENTIFY
+
+;IP; ; --- IP-auth varianti (SIP_USUL=ip): registratsiya va parol YO'Q. utel INVITE'ni to'g'ridan-to'g'ri shu
+;IP; ;     serverning IP'siga yuboradi va chiquvchini IP bo'yicha qabul qiladi (server IP'sini utel'ga bering);
+;IP; ;     endpoint faqat identify (softswitch IP) orqali tanlanadi. Firewall'da UDP 5060 faqat softswitch IP'laridan.
+;IP; [biolife-in]
+;IP; type=aor
+;IP; contact=sip:{{SIP_SERVER}}
+;IP; qualify_frequency=60
+;IP; max_contacts=0
+;IP;
+;IP; [biolife-in]
+;IP; type=endpoint
+;IP; transport={{TRANSPORT}}
+;IP; context=biolife-kiruvchi
+;IP; identify_by=ip
+;IP; disallow=all
+;IP; allow=alaw,ulaw
+;IP; aors=biolife-in
+;IP; from_user={{SIP_USER}}
+;IP; from_domain={{SIP_DOMAIN}}
+;IP; direct_media=no
+;IP; rtp_symmetric=yes
+;IP; force_rport=yes
+;IP; rewrite_contact=yes
+;IP; dtmf_mode=rfc4733
+;IP; rtp_timeout={{RTP_TIMEOUT}}
+;IP; allow_transfer=no
+;IP; allow_subscribe=no
+;IP;
+;IP; [biolife-in-identify]
+;IP; type=identify
+;IP; endpoint=biolife-in
+;IP; match={{SIP_MATCH}}

@@ -17,6 +17,7 @@ Qo'ng'iroq tugagach: jurnal, fonda AI tahlil (VoiceLab LLM) va Odoo CRM (tahlil.
 import asyncio
 import collections
 import csv
+import functools
 import hashlib
 import os
 import re
@@ -108,8 +109,23 @@ _NAME_RE = re.compile(r"\b(ismim|mening ismim|меня зовут|my name is)\b|
 def private_text(text: str) -> bool:
     """Keshga yozilmaydigan matn (POYDEVOR 5-oltin qoida: PII keshda yo'q): ism, raqam guruhlari, ≥7 raqam, raqam-so'zlar
     qatori. Tayyor gaplar (salom, uzr, xayrlashuv) bunga tushmaydi."""
+    if text in _fixed_greetings():
+        return False                             # BIOLIFE: kompaniya salomi ("ismim Madina") — operator ismi, PII emas
     t = (text or "").translate(APOSTROPHES)
     return bool(guards.digits_of(t) or guards._number_runs(t) or _NAME_RE.search(t))
+
+
+@functools.lru_cache(maxsize=1)
+def _fixed_greetings() -> frozenset:
+    """BIOLIFE: kiruvchi salomlar (hamma persona va til) va ularning jumlalari — mijoz ismi emas, operator ismi bor
+    (anketadagi salom "ismim ..." bilan; _NAME_RE ularni keshdan chiqarib, har qo'ng'iroqda jonli sintez qilardi)."""
+    out = set()
+    for p in ALL_PERSONAS:
+        for lang in ("uz", "ru", "en"):
+            text = greeting_text(p, lang)
+            out.add(text)
+            out.update(split_like_llm(text))
+    return frozenset(out)
 FIRST_CHUNK_MIN_WORDS, MAX_WORDS = 3, 15
 
 MEMORY = xotira.CallMemoryStore()
@@ -138,9 +154,22 @@ def split_like_llm(text: str) -> list[str]:
     return out + ([tail] if tail else [])
 
 
-def opener_text(persona: Persona) -> str:
-    """Chiquvchi qo'ng'iroq OPENER'i — ismsiz (keshdan 0 ms; ism PII, keshlanmaydi)."""
+def opener_text(persona: Persona, qayta: bool = False, manba: str = "") -> str:
+    """Chiquvchi qo'ng'iroq OPENER'i — ismsiz (keshdan 0 ms; ism PII, keshlanmaydi). BIOLIFE: oldin buyurtma qilgan
+    mijozga (qayta=True yoki manba "qayta") va kompaniyaga (manba "kompaniya") boshqa OPENER."""
+    if manba == getattr(business, "KOMPANIYA_MANBA", None):
+        return business.greeting_out_kompaniya(persona.name, AI_OSHKOR)
+    if (qayta or manba == getattr(business, "QAYTA_MANBA", None)) and hasattr(business, "greeting_out_qayta"):
+        return business.greeting_out_qayta(persona.name, AI_OSHKOR)
     return business.greeting_out(persona.name, "", AI_OSHKOR)
+
+
+def _manba(lead_ctx: dict | None) -> str:
+    return str((lead_ctx or {}).get("manba") or "").lower()
+
+
+def _is_qayta(lead_ctx: dict | None) -> bool:
+    return _manba(lead_ctx) == getattr(business, "QAYTA_MANBA", "qayta")
 
 
 def essential_phrases() -> list[str]:
@@ -152,6 +181,8 @@ def essential_phrases() -> list[str]:
         out += split_like_llm(t)
     for p in ALL_PERSONAS:
         out += split_like_llm(opener_text(p))
+        out += split_like_llm(opener_text(p, qayta=True))                                    # BIOLIFE
+        out += split_like_llm(opener_text(p, manba=getattr(business, "KOMPANIYA_MANBA", "")))
     for group in (LLM_FAIL_TEXTS, INFRA_FAIL_TEXTS, MID_FAIL_TEXTS, RESCUE_TEXTS, RESCUE_NO_NUMBER_TEXTS, GOODBYES):
         for t in group.values():
             out += split_like_llm(t)
@@ -670,7 +701,9 @@ class VoiceLabCall:
     # ── asosiy ──
     async def run(self, rescue: bool = False):
         kind = "CHIQUVCHI" if self.outbound else "kiruvchi"
-        self.log(f"Qo'ng'iroq boshlandi ({kind}, VoiceLab), raqam: {self.info.phone or 'noma`lum'}, "
+        # BIOLIFE: raqamning oxirgi 4 xonasi journal'da yashiriladi (to'liq raqam — biolife.db da)
+        masked = (self.info.phone[:-4] + "****") if len(self.info.phone or "") > 4 else "noma`lum"
+        self.log(f"Qo'ng'iroq boshlandi ({kind}, VoiceLab), raqam: {masked}, "
                  f"lid: {self.info.lead_id or '-'}, operator: {self.persona.name}"
                  + (f" — QUTQARUV REJIMI ({self.stack.health_reason()[:80]})" if rescue else ""))
         # Jurnal yozuvi salomni kuttirmaydi (DB qulfi bo'lsa salom 15 s kechikardi)
@@ -973,7 +1006,7 @@ class VoiceLabCall:
             return
         self.opened = True
         self._opener_said = True
-        self._start(Response("fixed", fixed=opener_text(self.persona)))
+        self._start(Response("fixed", fixed=opener_text(self.persona, manba=_manba(getattr(self, "lead_ctx", None)))))
 
     def _opener_note(self) -> str:
         if getattr(self, "_opener_said", False):
@@ -1395,8 +1428,15 @@ class VoiceLabCall:
                 # KUMUSH: rop_ulash bajarilgan, lekin o'tkazish iborasi eshitilmadi (mijoz gapini davom ettirdi —
                 # javob tarixga ham yozilmaydi): persona almashmaydi, belgi qaytariladi — birlashgan gapga LLM yana
                 # rop_ulash chaqiradi va ibora aytiladi (murojaat(rop) o'sha yozuvni yangilaydi)
+                undo = getattr(_tools, "handoff_bekor", None)
+                if undo is not None:
+                    # BIOLIFE: bosh operatorga jonli ulash ham qoldiriladi (.next fayl o'chadi, go'shak so'rovi qaytadi)
+                    try:
+                        undo(self.ctx)
+                    except Exception as e:  # noqa: BLE001 — qo'ng'iroqni buzmasin
+                        self.log(f"[XATO] handoff_bekor: {e!r}")
                 self.ctx.handoff = ""
-                self.log("ROP'ga o'tish qoldirildi — o'tkazish iborasi aytilmadi (mijoz gapni davom ettirdi)")
+                self.log("O'tkazish qoldirildi — o'tkazish iborasi aytilmadi (mijoz gapni davom ettirdi)")
             else:
                 # KUMUSH: rop_ulash bajarildi — o'tkazish iborasi shu javobda aytildi; persona almashishi fonda (bu
                 # funksiya tugagach: avval shu javob tarixga yoziladi)

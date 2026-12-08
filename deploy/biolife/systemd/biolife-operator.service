@@ -1,0 +1,55 @@
+[Unit]
+Description=BIOLIFE AI operator Madina (Asterisk AudioSocket 127.0.0.1:9096 <-> VoiceLab STT/LLM/TTS), kiruvchi + chiquvchi
+After=network-online.target asterisk.service
+Wants=network-online.target
+# crash-loop'da ham systemd hech qachon "taslim bo'lmasin" (start-limit-hit) — biolife_health.py alert beradi
+StartLimitIntervalSec=0
+
+[Service]
+User=biolife
+Group=biolife
+UMask=0027
+WorkingDirectory=/opt/biolife
+# Port .env dagi BRIDGE_PORT (9096). Host majburan 127.0.0.1: AudioSocket shifrsiz va parolsiz, tashqariga ochilmaydi
+ExecStart=/opt/biolife/venv/bin/python sun_operator.py --sip --host 127.0.0.1
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=BRIDGE_HOST=127.0.0.1
+# Transkript, raqam va manzillar Sun/Adamari/Kumush bilan umumiy journal'ga emas — alohida (journald@biolife.conf:
+# 30 kun, 500 MB). Ko'rish: journalctl --namespace=biolife -u biolife-operator  (systemd >= 245)
+LogNamespace=biolife
+Restart=always
+RestartSec=5
+# faol qo'ng'iroqlar tugashi + tahlil/drenaj (DRAIN_TOTAL_SECS=150) — SIGKILL drenaj o'rtasida bo'lmasin (Sun bilan bir xil)
+TimeoutStopSec=270
+# xotira tugasa OOM-killer botni oxirgi navbatda o'ldirsin (POYDEVOR 11.2); dialer, dashboard birinchi
+OOMScoreAdjust=-800
+# ── Izolyatsiya (umumiy server): faqat o'z papkalariga yozadi; Sun, Adamari va Kumush fayllari umuman ko'rinmaydi.
+#    Bot yozuvlarga (/var/spool/asterisk/monitor/biolife) va call-file spool'iga TEGMAYDI — ular yashirin ──
+NoNewPrivileges=yes
+ProtectSystem=strict
+# kod va .env faqat o'qiladi (bot o'z kodini yoki root zaxirasi ishonadigan faylni o'zgartira olmaydi); yozish —
+# faqat ma'lumot, kesh va o'lchov papkalariga (install.sh yaratadi) va qo'ng'iroq ma'lumoti papkasiga (.next fayli)
+ReadWritePaths=/opt/biolife/data /opt/biolife/timing_logs /opt/biolife/tts_cache_voicelab /opt/biolife/tts_cache_live -/var/lib/asterisk/calls_biolife
+ReadOnlyPaths=/opt/biolife
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/opt/kumushnur -/etc/kumushnur -/etc/asterisk -/var/lib/asterisk/calls_sun -/var/lib/asterisk/calls -/var/lib/asterisk/calls_kumush -/var/spool/asterisk -/var/log/asterisk -/var/backups
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

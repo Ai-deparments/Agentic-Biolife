@@ -1,106 +1,133 @@
-# KUMUSH NUR: kompaniya profili (AI operator uchun)
+# BIOLIFE 24: kompaniya profili (AI operator uchun)
 
-> **Maqsad:** AI operator biladigan va aytadigan hamma fakt bir joyda. Bot faqat shu fayl, katalog va tasdiqlangan hujjatlardagi narsani aytadi; bu yerda yo'q narsani o'ylab topmaydi.
-> **Holat:** qoralama (2026-10-16). `[?]` belgisi = egasidan tasdiq kerak ([SAVOLLAR.md](SAVOLLAR.md)).
-> **Manba:** egasining xabari (2026-10-16) va `manba/` dagi 8 ta hujjat.
+> **Maqsad:** AI operator biladigan va aytadigan hamma fakt bir joyda. Bot faqat shu fayldagi (kodda: `sunop/business.py`, `kompaniya/mahsulotlar.json`) va tool natijasidagi narsani aytadi; bu yerda yo'q narsani o'ylab topmaydi.
+> **Holat:** 2026-10-21, qoralama. **Manba:** kompaniya to'ldirgan anketa (`anketa…/f/<yashirilgan>`, yuborilgan 2026-10-21 13:11, oxirgi tahrir 17:17, 66/72 maydon). `[?]` = egasidan tasdiq kerak ([SAVOLLAR.md](SAVOLLAR.md)); tasdiqlanmagan joyda bot xavfsiz javob beradi.
+> **Maxfiylik:** SIP parol anketa serverida maxfiy maydonda (`secrets_set: sip_password`), bu yerda va git'da yo'q. Faqat serverdagi `.env` ga yoziladi.
 
 ## 1. Kompaniya
 
 | | |
 |---|---|
-| Nomi | **"KUMUSH NUR" MChJ**, savdo belgisi "KUMUSH NUR stroy market" |
-| Faoliyati | qurilish va xo'jalik mollari savdosi (chakana + korporativ mijozlar) |
-| Rahbari | N.N. Rahimova (nizom va yo'riqnomada); skriptda "rahbar Yangiboev X.X." `[?]` |
-| Savdo bo'limi boshlig'i (ROP) | Yangiboev F.D., "rahbarning birinchi o'rinbosari - savdo bo'limi boshlig'i" (skriptdan) `[?]` |
-| Yuriskonsult | E.S. Kamolov (nizomdan) |
-| HR direktori | **Eltuzar Kamolov**, Telegram **@else_kamolov**, tel. **+998 93 529 14 33** (avval Telegram'dan yozish kerak) |
-| Bozorda | 15 yildan ortiq (skriptdan) `[?]` |
-| Ish vaqti (do'konlar) | haftada 7 kun, **08:00-21:00**, dam olish kunisiz (e'tirozlar hujjatidan) `[?]` |
-| Call-markaz ish vaqti | nizomda "masalan 09:00-18:00"; yo'riqnomada "6/1, 08:00 dan" `[?]` |
+| Savdo belgisi | **Biolife 24** (salomda: "Biolife kompaniyasi") |
+| Yuridik nomi | **"DANDY FOOD" MChJ** |
+| Faoliyati | ichimlik suvini uylarga va ofislarga yetkazib berish |
+| Bozorda | **24 yil** (2002 yildan) |
+| Afzalliklari (egasining so'zi) | 1) sifat yuqori; 2) o'z vaqtida: **24 soat ichida** yetkazamiz; 3) Toshkent shahri bo'yicha **bepul** yetkazish; kuryerlar kerakli qavatga olib chiqib berishadi; suv kerakli minerallarga boy |
+| Sifat | har bir mahsulotda **sifat sertifikati** bor; firma davlat ro'yxatidan o'tgan; mahsulot sifatiga javob beramiz |
+| Aloqa (kompaniya tomonidan) | Aziz, IT mutaxassis (SIP bo'yicha ham u); telefon va Telegram — `manba/anketa_2026-10-21.json` da (git'ga kirmaydi) |
+| Kompaniya Telegram boti | @Biolife24_bot `[?]` nima uchun ishlatiladi (SAVOLLAR L2) |
+| Katalog qayerda | "Linko" dasturida (onlayn) `[?]` API bormi (SAVOLLAR K1) |
 
-## 2. Manzillar
+Sayt va Instagram manzili anketada berilmagan `[?]`.
 
-| Joy | Turi | O'zbekcha | Ruscha |
-|---|---|---|---|
-| Ofis | ofis | Toshkent shahri, Yashnobod tumani, Cho'lpon ko'chasi, 18A-uy | г. Ташкент, Яшнабадский район, ул. Чулпон, дом 18А |
-| Hub + Spoke-1 | markaziy omborxona va 1-sonli savdo shoxobchasi | Toshkent shahri, Yashnobod tumani, Cho'lpon ko'chasi, 15A-uy | г. Ташкент, Яшнабадский район, ул. Чулпон, дом 15А |
-| Spoke-2 | 2-sonli savdo shoxobchasi | Toshkent shahri, Yashnobod tumani, Amir Temur MFY, Ohangaron shoh ko'chasi, 55/2-uy | г. Ташкент, Яшнабадский район, МСГ Амир Темур, ул. Ахангарон шох, дом 55/2 |
+## 2. Mahsulotlar va narxlar
 
-Atamalar: **ofis** = ofis, **hub** = omborxona (va 1-do'kon), **spoke** = do'kon. Mo'ljal (landmark) va xarita nuqtasi kerak `[?]`.
+Narx aniq aytiladi (anketa: "Ha, aniq narxni aytsin"). Kodda: [kompaniya/mahsulotlar.json](kompaniya/mahsulotlar.json).
 
-## 3. Telefoniya
+| Kod | Mahsulot | Narx | Birlik | Eng kam buyurtma |
+|---|---|---|---|---|
+| `s189` | Biolife suvi, 18,9 litr | **22 000 so'm** | dona | **2 ta** |
+| `s10` | Biolife suvi, 10 litr | **13 000 so'm** | dona | **5 ta** |
+| `s5` | Biolife suvi, 5 litr | **8 000 so'm** | dona | **10 ta** |
+| `zamzam` | Zam-zam suvi, 0,33 litr | **25 000 so'm** | blok `[?]` (blokda nechta shisha) | **6 blok** |
+
+- 18,9 litrlik idish (tara, baklashka) narxga kiradimi, bo'sh idish almashtiriladimi, yangi mijoz uchun idish narxi: **anketada yo'q** `[?]` (SAVOLLAR M1, eng muhim savol). Tasdiqlanguncha bot "Idish bo'yicha aniq ma'lumotni operatorimiz aytadi" deydi va buyurtma izohiga yozadi.
+- Eng kam buyurtma har mahsulotga alohidami yoki jami buyurtmagami `[?]` (M3). Tasdiqlanguncha: har mahsulotga alohida (anketadagidek).
+- Ombordagi qoldiq **hech qachon aytilmaydi** (anketa: "aytilmasin: ombordagi qoldiqlar").
+- Muddatli to'lov (bo'lib to'lash) **yo'q**: "faqat naqd yoki pul o'tkazish orqali".
+
+## 3. Aksiyalar (bonus)
+
+| Shart | Bonus |
+|---|---|
+| 5 ta 18,9 litrlik | 1 blok Zam-zam (0,33 l) |
+| 10 ta 10 litrlik | 1 blok Zam-zam |
+| 12 ta 5 litrlik | 1 blok Zam-zam |
+| 2 blok Zam-zam ("2+1") | 1 blok Zam-zam |
+
+- `[?]` (M4) Bonus karralimi: 10 ta 18,9 litr uchun 1 blokmi yoki 2 blok? Tasdiqlanguncha bot **bitta** blok deydi (kam va'da qilish xavfsizroq); guruhdagi xabarda avtomatik hisob ko'rsatiladi, operator tasdiqlaydi. `.env` da `BONUS_KARRALI=1` qilinsa, har to'liq shart uchun bonus hisoblanadi.
+- `[?]` (M2) Zam-zam'da eng kam buyurtma 6 blok, lekin "2+1" aksiyasi 2 blokdan boshlanadi: bu ikkisi bir-biriga zid.
+
+## 4. Manzil va ish vaqti
 
 | | |
 |---|---|
-| Yo'nalish | **faqat kiruvchi qo'ng'iroqlar** |
-| Provayder | Uztelecom, SIP server `vos.uztelecom.uz` (VOS) |
-| Akkaunt / raqam | `5000808` (login yoki raqam ekanini tasdiqlash kerak `[?]`) |
-| Parol | faqat `.env` da (git'ga kirmaydi); bu yerda yozilmaydi |
-| Bir vaqtdagi kanallar | `[?]` |
-| Mijozlar teradigan ommaviy raqam(lar) | `[?]` |
+| Manzil | **Toshkent shahri, Bektemir tumani, Husayn Boyqaro ko'chasi, 92-uy** |
+| Mo'ljal | Bektemir tuman soliq inspeksiyasi ("nalogoviy") yonida |
+| Telefon (reklamadagi) | **55 500 25 55** |
+| Ish vaqti | **har kuni 08:00-17:00** (dushanbadan yakshanbagacha) |
+| Dam olish | **Hayitning birinchi kuni** va **1-yanvar** `[?]` (ikkala hayitmi; aniq sanalar har yil `.env` dagi `DAM_OLISH_KUNLARI` ga yoziladi) |
+| Bot | **doim javob beradi**; ish vaqtidan tashqarida buyurtma va arizani yozadi, ertalab menejer qo'ng'iroq qiladi |
 
-## 4. Operator (persona)
+Xaritadagi nuqta (lokatsiya havolasi) anketada bo'sh `[?]`. Omborga kelib o'zi olib ketish mumkinmi, anketada aniq emas `[?]` (Y4); skriptda "do'konga kelib ko'raman → manzil" bor, shuning uchun bot manzil va ish vaqtini aytadi.
 
-- Tillar: **o'zbek** va **rus**; mijoz qaysi tilda gapirsa, shu tilda (Sun'dagi 2 gap qoidasi).
-- Bitta ayol operator, ovozi **Gulnoza** (VoiceLab). Ruscha ham Gulnoza ovozida (Sun'da sinalgan). Operator o'zini qanday ism bilan tanishtiradi `[?]`.
-- **ROP agenti** (savdo bo'limi boshlig'i darajasi): mijoz jahl qilsa, "kattangni chaqir / direktoringni chaqir" desa yoki xodim ustidan shikoyat qilsa, operator: "Hozir sizni savdo bo'limimiz rahbariga ulayman" deydi va qo'ng'iroqni ROP'ga o'tkazadi. ROP AI agentmi yoki real odammi `[?]`.
+## 5. Yetkazib berish va to'lov
 
-## 5. Mahsulotlar va narxlar
-
-- ~**5000** ta mahsulot **OX-system** da: narx, rang, qoldiq soni, o'lchov birligi. Har **30 daqiqada** bizning bazaga tortiladi (arxitektura: [KATALOG_ARXITEKTURA.md](KATALOG_ARXITEKTURA.md)).
-- **Mahsulot tarkibi** so'ralsa: ishlab chiqaruvchining rasmiy saytidan yig'ilgan ma'lumot (kuniga 1 marta yoki 2-3 kunda 1 marta yangilanadi). Qo'lda yasalgan yoki brendsiz mollar (masalan ketmon) uchun ma'lumot qo'lda to'ldiriladi.
-- Bot narxni faqat katalogdan aytadi; katalogda yo'q bo'lsa, "aniq narxni menejerimiz aytadi" deydi va lead yozadi.
-- Chegirma: "sotib olingan mollar turi va hajmiga qarab beriladi"; bot chegirma va'da qilmaydi, menejerga yo'naltiradi (e'tirozlar hujjati) `[?]`.
-- Sifat: "har bir molning sifat sertifikati bor va kafolat beramiz" (e'tirozlar hujjati) `[?]` (S7: tasdiqlanguncha bot sertifikat haqida faqat "aniq ma'lumotni do'konimiz beradi" deydi; nuqsonli tovar kafolat muddati ichida qabul qilinadi — aytiladi).
-- Narx: "bozordagi raqobatchilardan arzon" (e'tirozlar hujjati) `[?]`: bot buni aytsinmi?
-
-## 6. Yetkazib berish (e'tirozlar hujjatidan)
-
-| Holat | Javob |
+| | |
 |---|---|
-| 10 mln so'mdan ortiq xarid | Toshkent shahrining barcha joyiga **bepul** yetkazib berish |
-| 10 tonna sement | 2 kun ichida, o'z transportimizda |
-| Plastik quvurlar buyurtmasi | hajm va o'lchamga qarab 5-7 kunda tayyor, o'sha kuniyoq yetkaziladi |
-| Transport | yuk tashuvchi transportning barcha turlari bor |
-| Pul o'tkazilgandan keyin | shartnomadagi muddatda yoki undan tezroq |
-| Telefon orqali buyurtma | mumkin |
-| 10 mln dan kam xarid, Toshkentdan tashqari | narx va shartlar `[?]` |
+| Hudud | **faqat Toshkent shahri** `[?]` (viloyatning yaqin tumanlari?) |
+| Narxi | **bepul** (Toshkent shahri bo'yicha) |
+| Muddat | buyurtma berilgan vaqtdan **24 soat ichida** |
+| Qavat | kuryerlar kerakli qavatga olib chiqib berishadi |
+| Kuryer | borishdan oldin qo'ng'iroq qiladi (skriptdan) `[?]` |
+| To'lov | **naqd**, **Click**, **Payme**, **Uzum**, **bank o'tkazmasi (perechisleniye)** |
+| Bo'lib to'lash | yo'q |
+| Qaytarish yoki almashtirish | **24 soatdan 48 soatgacha** `[?]` (shartlari: plomba, sifat muammosi) |
 
-## 7. Maxsus yo'nalishlar (routing)
+## 6. AI operator (persona)
 
-| Mijoz nima desa | Bot nima qiladi |
+| | |
 |---|---|
-| Ish izlayapman / HR | "HR direktorimiz Eltuzar Kamolovga Telegram orqali yozing: @else_kamolov yoki +998 93 529 14 33 raqamiga, avval Telegram'dan yozing." |
-| Perechisleniye (shartnoma bo'yicha bank o'tkazmasi) bilan to'lamoqchi, korporativ xarid | kompaniya nomi, kontakt, kerakli mollar va hajmni so'raydi; **raqamini menejerga yuboradi** (kimga va qanday `[?]`) |
-| Jahl qilgan / xafa, qaytarish (vozvrat) | xotirjam tinglaydi, qonun va do'kon qoidasi bo'yicha tushuntiradi (8-bo'lim); kerak bo'lsa ROP'ga ulaydi; hammasini dashboard'ga yozadi |
-| Xodim (kassir, sotuvchi) ustidan shikoyat | shikoyatni to'liq yozib oladi (kim, qayerda, qachon, nima bo'ldi), dashboard'ga yozadi, ROP'ga ulaydi |
-| "Kattangni / direktoringni chaqir" | "Hozir sizni savdo bo'limimiz rahbariga ulayman" → ROP |
+| Ism | **Madina**, ayol |
+| Til | **o'zbekcha** (anketada faqat o'zbekcha). Mijoz faqat ruscha gapirsa, bot qisqa, sodda ruscha javob beradi, mijozni yo'qotmaydi `[?]` (P2; `.env` da `TILLAR=uz,ru` qilinsa ruscha to'liq) |
+| Ohang | samimiy va do'stona, rasmiy va hurmat bilan, xotirjam |
+| Murojaat | rasmiy: "hurmatli mijoz", doim "siz"; jinsni taxmin qilmaydi (aka/opa yo'q) |
+| AI ekanini | **faqat mijoz so'rasa** aytadi; hech qachon "odamman" demaydi |
+| Aytilmasin | ombordagi qoldiqlar; ichki ma'lumotlar |
+| Talaffuz | "BIOLIFE" ovozda **"Biolayf"** deb o'qiladi `[?]` (P1: TTS'ni tinglab tasdiqlash) |
+| Ovoz | VoiceLab **Gulnoza** (sinalgan ayol ovozi); ism Madina `[?]` (P3) |
 
-## 8. Qaytarish (vozvrat) qoidalari (`manba/ВОЗВРАТ ТОВАРА.md` dan, qisqacha)
+**Salom (kiruvchi, anketadan):** "Assalomu alaykum, Biolife kompaniyasi, ismim Madina. Sizga qanday yordam bera olaman?"
 
-- **Umumiy qoida:** "Iste'molchilar huquqlarini himoya qilish to'g'risida"gi qonun 18-modda va FK 433-modda: sifatli nooziq-ovqat tovarni **10 kun ichida** o'xshash tovarga almashtirish mumkin; o'xshashi bo'lmasa pul qaytariladi. Shart: ishlatilmagan, shikastlanmagan, tovar ko'rinishi, xususiyatlari, qadog'i, yorliqlari saqlangan, chek bor.
-- **Istisno (VM 75-son qaror, 13.02.2003, 1-ilova):** sifatli bo'lsa qaytarilmaydi/almashtirilmaydi:
-  - 4-band: **metrlab sotiladigan** qurilish va pardozlash materiallari (linoleum, plyonka, gilam qoplamalari va boshqalar), **kabel mahsulotlari** (simlar, shnurlar, kabellar), matolar;
-  - 7-band: maishiy kimyo;
-  - 11-band: kafolat muddati belgilangan **texnik murakkab maishiy tovarlar** (drel, perforator, bolgarka kabi elektr asboblar, agar kafolat muddati belgilangan bo'lsa).
-- **Ehtiyot:** "hamma qurilish moli qaytarilmaydi" deyish **noto'g'ri**. Sement (qopda), fanera (listda), mix, elektrod, mahkamlagich, quruq aralashmalar: alohida baholanadi, avtomatik rad etilmaydi.
-- **Bot tartibi:** (1) nima sotib olindi; (2) qanday sotilgan (dona / qadoq / og'irlik / metraj); (3) nuqson bormi; (4) ishlatilganmi; (5) qadoq, yorliq, tovar ko'rinishi saqlanganmi; (6) chek bormi. Keyin tegishli qoidani muloyim tushuntiradi. Yakuniy qarorni do'kon (ROP) qabul qiladi. Bot "hech qachon qabul qilmaymiz" demaydi.
-- **Nuqsonli tovar:** kafolat muddati ichida, albatta qabul qilinadi va javob beriladi (e'tirozlar hujjati).
+**Xayrlashuv (anketadan):** "Qo'ng'irog'ingiz uchun rahmat! Biolife'ni tanlaganingiz uchun minnatdormiz. Sog' bo'ling, kuningiz xayrli o'tsin!"
 
-## 9. Sotuv uslubi (skriptlardan)
+**Chiquvchi qo'ng'iroq boshi (skriptdan; ismsiz, chunki keshdan chalinadi):** "Assalomu alaykum! Men Biolife kompaniyasidan Madina bo'laman. Biolife suviga qiziqish bildirgan ekansiz, shu bo'yicha qo'ng'iroq qilyapman. Hozir ikki daqiqa gaplashsak bo'ladimi?"
 
-- Salomlashish va kompaniyani tanishtirish majburiy (nizom 6.1).
-- Ehtiyojni aniqlash → mahsulot → narx → kerak bo'lsa o'xshash yoki qo'shimcha mahsulot (cross-sell, up-sell) → buyurtma yoki lead → xayrlashish.
-- Mijoz kutib qolsa, 40 soniyadan oshmasin va uzr so'ralsin (nizom 6.1); AI'da "bir soniya" iborasi engine tomonidan.
-- Mijoz yo'li (sxema `manba/rasm/mijozning_yonalishi.png`): ehtiyoj → yechim izlash → reklama → birinchi tanishuv (do'kon, telefon, onlayn) → sotib olish → ishlatish → ijobiy taassurot → do'stlarga tavsiya; rad etganlar va negativ bilan ishlash, sodiqlik tizimi.
-- Taqiqlar (nizom 8.2): bahslashish, ovozni ko'tarish, kompaniya siyosatini tanqid qilish yo'q.
-- Tijorat siri (nizom XI): ichki skriptlar, mijozlar bazasi, narxnomalar tashqariga berilmaydi; bot ichki hujjatlarni o'qib bermaydi.
+## 7. Qo'ng'iroq maqsadi va yo'nalishlar
 
-## 10. Dashboard'ga nima yoziladi
+- **Kiruvchi:** mijoz o'zi qo'ng'iroq qiladi: ma'lumot (narx, manzil, yetkazish, aksiya) va **buyurtma qabul qilish**.
+- **Chiquvchi:** sayt yoki Instagram'dagi arizalarga bot qo'ng'iroq qiladi `[?]` (L1: arizalar qayerdan olinadi).
+- **Buyurtmada albatta so'raladi (anketa):** buyurtma beradigan **telefon raqami** va yetkazish **manzili**. Qo'shimcha: nima va nechta, mo'ljal, qavat, qulay vaqt, to'lov turi, ism.
+- **Buyurtma va arizalar qayerga:** **faqat Telegram guruhga** (`@biolife24_Support` `[?]` guruhmi, bizning bot qo'shiladimi: L3) va bizning dashboard (menejer va operatorlar ko'radi).
+- **Noodatiy savollar:** bosh operatorga o'tkaziladi (anketa: "transfer: noodatiy savollar bo'lganida", "callback: bosh operatorga") `[?]` (O1: bosh operatorning raqami va ish vaqti; jonli ulashmi yoki qayta qo'ng'iroqmi).
+- **Qo'ng'iroqlar yoziladi:** ha (anketa) `[?]` (necha kun saqlansin, mijozga aytilsinmi: P4).
 
-- Har qo'ng'iroq: vaqt, raqam, til, mavzu, natija, transkript.
-- **Shikoyatlar** (xodim, kassir, sifat, yetkazib berish): mijoz aytgan hamma narsa, kim/qayerda/qachon, ROP'ga ulanganmi.
-- **Qaytarish so'rovlari:** tovar, sotilish usuli, sana, chek, nuqson, bot bergan tushuntirish.
-- **Perechisleniye / korporativ lead'lar:** kompaniya, kontakt, mollar, hajm, menejerga yuborilgan vaqt.
-- **ROP'ga o'tkazilganlar** va sababi.
-- HR'ga yo'naltirilganlar (faqat hisob uchun).
+## 8. Telefoniya (SIP)
+
+| | |
+|---|---|
+| Provayder | **Uztelecom (utel)** |
+| SIP server | `utc367.utel.uz` |
+| Ulanish | registratsiya (login va parol bilan); transportni kompaniya bilmaydi, shuning uchun UDP 5060 (Adamari'da utel bilan shunday ishlaydi) `[?]` |
+| SIP login, auth user, CallerID | `manba/anketa_2026-10-21.json` da (git'ga kirmaydi); serverda faqat `.env` ga |
+| Auth user (anketada) | e-mail ko'rinishida: ehtimol utel shaxsiy kabineti logini, SIP auth emas `[?]` (T2) |
+| Kanallar | **3** |
+| Reklamadagi raqam | **55 500 25 55**, SIP login va CallerID raqami bilan **bir xil emas** `[?]` (T1: reklama raqamiga kelgan qo'ng'iroq SIP liniyaga yo'naltirilganmi) |
+| Boshqa joyda ro'yxatdanmi | **Ha**: bitta akkaunt ikki joyda ro'yxatdan o'tsa qo'ng'iroqlar bo'linib ketadi `[?]` (T3, MUHIM) |
+| Test raqamlar | 3 ta (anketada; `.env` dagi `SINOV_RAQAMLARI`) |
+
+## 9. E'tirozlar (anketadan; botda ma'nosi saqlanadi)
+
+| E'tiroz | Javob |
+|---|---|
+| Qimmat ekan / boshqa joyda arzonroq | Suvimiz kerakli minerallarga boy, yetkazish bepul va kuryerlarimiz kerakli qavatga olib chiqib berishadi. |
+| O'ylab ko'raman / maslahatlashay | Tushundim, qo'ng'irog'ingiz uchun tashakkur. Qo'ng'irog'ingizni kutamiz. |
+| Sifatiga ishonmayman | Firmamiz bozorda yigirma to'rt yildan beri ishlaydi, sertifikatimiz bor, davlat ro'yxatidan o'tgan; mahsulot sifatiga javob beramiz. |
+| Menga kerak emas | Tushunarli, qimmatli vaqtingizni ajratganingiz uchun rahmat; qo'ng'irog'ingizni kutib qolamiz. |
+| Hozir pulim yo'q | anketada bo'sh, bot: "Hech qisi yo'q, qulay paytda qo'ng'iroq qiling, buyurtmangizni yigirma to'rt soat ichida yetkazamiz." `[?]` |
+| Hozir vaqtim yo'q (chiquvchi) | anketada bo'sh, skriptdan: "Tushundim, ko'p vaqtingizni olmayman. Qachon qo'ng'iroq qilsam qulay?" va qayta qo'ng'iroq yoziladi |
+
+## 10. Dashboard va xabarlar
+
+- **Telegram guruhga (darhol):** har buyurtma (ism, telefon, manzil, mo'ljal, qavat, mahsulotlar, jami, bonus, to'lov, qulay vaqt, ish vaqtidan tashqaridami), har shikoyat, har qayta qo'ng'iroq yoki bosh operator so'rovi, qaytarish so'rovi.
+- **Dashboard (menejer va operatorlar):** buyurtmalar (holat: yangi → tasdiqlandi → yetkazildi yoki bekor), murojaatlar, qo'ng'iroqlar (matn, yozuv), lidlar (chiquvchi qo'ng'iroq navbati).

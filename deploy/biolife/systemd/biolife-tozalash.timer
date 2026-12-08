@@ -1,0 +1,9 @@
+[Unit]
+Description=BIOLIFE tozalash — har kuni 04:50 (Toshkent)
+
+[Timer]
+OnCalendar=*-*-* 04:50:00 Asia/Tashkent
+Persistent=true
+
+[Install]
+WantedBy=timers.target

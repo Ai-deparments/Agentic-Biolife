@@ -1,0 +1,27 @@
+[Unit]
+Description=BIOLIFE tozalash (o'qilmay qolgan qo'ng'iroq fayllari, kechikish o'lchovlari, eski hodisalar jurnali)
+# eski qo'ng'iroq yozuvlari — alohida unit (asterisk foydalanuvchisi: yozuvlar papkasi egasi)
+Wants=biolife-yozuv-tozalash.service
+
+[Service]
+Type=oneshot
+User=biolife
+Group=biolife
+Nice=10
+IOSchedulingClass=idle
+# "-" — papka yo'q bo'lsa ham qolgan qadamlar bajarilsin
+# Qo'ng'iroq ma'lumoti, .cause, .next va band-* fayllari (bot o'qimay qolganlari, ichida raqam bor) — 60 daqiqadan eski
+ExecStart=-/usr/bin/find /var/lib/asterisk/calls_biolife -mindepth 1 -maxdepth 1 -type f -mmin +60 -delete
+# Kechikish o'lchovlari — 30 kun
+ExecStart=-/usr/bin/find /opt/biolife/timing_logs -maxdepth 1 -type f -name *.csv -mtime +30 -delete
+# Aylantirilgan hodisalar jurnali — 30 kun (data/xotira ni bot o'zi tozalaydi)
+ExecStart=-/usr/bin/find /opt/biolife/data -maxdepth 1 -type f -name events.jsonl.1 -mtime +30 -delete
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/biolife -/var/lib/asterisk/calls_biolife
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/opt/kumushnur -/etc/kumushnur -/etc/asterisk -/var/lib/asterisk/calls_sun -/var/lib/asterisk/calls -/var/lib/asterisk/calls_kumush -/var/spool/asterisk -/var/backups
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX

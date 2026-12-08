@@ -57,3 +57,34 @@
 </table>
 </div>
 {% endmacro %}
+
+{% macro buyurtma_belgi(h) %}<span class="belgi b-{{ h }}">{{ BUYURTMA_HOLAT_NOMI.get(h, h) }}</span>{% endmacro %}
+
+{% macro lid_belgi(h) %}<span class="belgi l-{{ h }}">{{ LID_HOLAT_NOMI.get(h, h or "—") }}</span>{% endmacro %}
+
+{% macro tg_belgi(b) %}{% if b.tg_holat == "ok" %}<span class="tg-ok">yuborildi</span>{% elif b.tg_holat == "xato" %}<span class="tg-xato">XATO</span>{% else %}<span class="xira">—</span>{% endif %}{% endmacro %}
+
+{% macro buyurtma_jadvali(rows) %}
+<div class="jadval-o">
+<table>
+  <thead><tr><th>#</th><th>Sana</th><th>Holat</th><th>Telefon</th><th>Ism</th><th>Manzil</th><th>Mahsulot</th><th>Jami</th><th>Telegram</th></tr></thead>
+  <tbody>
+  {% for b in rows %}
+    <tr>
+      <td><a href="/buyurtmalar/{{ b.id }}">#{{ b.id }}</a></td>
+      <td class="nw">{{ b.created_at | vaqt }}</td>
+      <td>{{ buyurtma_belgi(b.holat) }}{% if b.kutadi %} <span class="belgi kutadi">ertalab tasdiqlang</span>{% endif %}{% if b.yonalish == "out" %} <span class="belgi">chiquvchi</span>{% endif %}</td>
+      <td class="nw">{{ b.telefon | tel }}</td>
+      <td>{{ b.ism or "—" }}</td>
+      <td>{{ b.manzil }}</td>
+      <td>{% for x in b.mahsulotlar %}{{ x.get("nom") }} × {{ x.get("soni") }}{% if not loop.last %}; {% endif %}{% endfor %}</td>
+      <td class="pul">{{ b.jami | pul }}</td>
+      <td>{{ tg_belgi(b) }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="bosh">Buyurtma yo'q.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}

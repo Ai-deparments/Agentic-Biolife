@@ -1,6 +1,25 @@
-# Dvigatel o'zgarishlari (Kumush Nur ilgaklari)
+# Dvigatel o'zgarishlari (Biolife va Kumush Nur ilgaklari)
 
-> **Maqsad:** Sun-Hightech dvigateliga (`sunop` @ 23a8000) Kumush Nur uchun qo'shilgan har bir kichik ilgakni (hook) bir joyda yozish: qaysi fayl, qaysi funksiya, nima uchun va Sun'ga qanday qaytariladi.
+> **Biolife (2026-10-21):** dvigatel Kumush Nur'dan (`D:\kumush_nur` @ a63c761) o'zgarishsiz olindi; Biolife uchun faqat quyidagi §0 dagi uchta kichik ilgak qo'shildi (`# BIOLIFE:` izohi bilan, `getattr` uslubida — kompaniya moduli nomni bermasa dvigatel avvalgidek ishlaydi). Kumush'ning `# KUMUSH:` ilgaklari (§1-§3) saqlangan: ROP ilgaklari Biolife'da `personas.ROP` / `prompts.build_rop_prompt` / `business.rop_greeting` yo'qligi uchun o'z-o'zidan ishlamaydi; L1 (`NUDGE_NOTE`), L2 (`HANDOFF_TOOLS` — endi `operator_ulash`), L3, C2, C3, C8, C9, C11, C13, C14, T1 Biolife'da ham ishlatiladi.
+
+## 0. BIOLIFE ilgaklari
+
+| # | Joy | Nima | Nega | Kumush/Sun'ga qaytarish |
+|---|---|---|---|---|
+| B1 | `sunop/vl_call.py` `_finish()`: o'tkazish iborasi eshitilmay javob bekor bo'lgan shoxobcha | `tools.handoff_bekor(ctx)` (bo'lsa) chaqiriladi | bosh operatorga jonli ulashda (`operator_ulash`) tool `.next` faylini yozadi va `end_requested` qo'yadi; mijoz gapni davom ettirib ibora aytilmasa — fayl o'chishi va go'shak so'rovi qaytishi kerak, aks holda mijoz hech narsa eshitmay boshqa raqamga ulanib ketardi (QURILISH_REJASI §6.5) | o'zgarishsiz: Kumush/Sun tools.py da `handoff_bekor` yo'q — hech narsa |
+| B2 | `sunop/vl_call.py` `private_text()` + `_fixed_greetings()` | kompaniyaning kiruvchi salomlari (hamma persona va til, jumlalari bilan) PII hisoblanmaydi — keshga yoziladi | anketadagi salom "…ismim Madina…" — `_NAME_RE` ("ismim", "меня зовут") uni mijoz ismi deb keshdan chiqarardi: har qo'ng'iroqda salom jonli sintez bo'lardi (POYDEVOR oltin qoida 5) va `startup_check` "zarur iboralar keshga yozilmadi" deb qutqaruv rejimiga o'tardi (`test_vl.test_startup_rescue_mode` ushladi) | o'zgarishsiz: Kumush/Sun salomida "ismim" yo'q — natija bir xil |
+| B4 | `sunop/vl_llm.py`: `LOG_YASHIRIN`, `_args_log()` (`tools.LOG_YASHIRIN`) | `buyurtma_saqla`, `murojaat_saqla`, `operator_ulash` argumentlari journal'ga faqat kalit nomlari bilan yoziladi | manzil, telefon va shikoyat matni journal'ga tushmasin (to'liq qiymat — `biolife.db` da; tekshiruv topilmasi) | o'zgarishsiz: tools'da nom yo'q — avvalgidek 160 belgi |
+| B5 | `sunop/vl_call.py` `run()` boshi | qo'ng'iroq boshlandi qatorida raqamning oxirgi 4 xonasi yashiriladi | journal'da to'liq raqam bo'lmasin (to'liq — jurnal bazasida) | Sun/Kumush uchun ham foydali |
+| B6 | `sunop/dialer.py` `place()`: call-file `0o664` (avval `0o644`) | Asterisk (`asterisk` foydalanuvchisi) call-file'ga `StartRetry:`/`Status:` yozadi — yoza olmasa dialer 15 s da faylni o'chirib, jiringlayotgan qo'ng'iroqni "xato" deb belgilardi | deploy `tmp_biolife` ga `u:asterisk:rw` default ACL beradi (W3 topilmasi) | Sun dialerida ham xuddi shu muammo (VPS'da hech sinalmagan) |
+| B3 | `sunop/dialer.py`: `CALL_CONTEXT`, `CALL_PREFIX` (`config.DIALER_CONTEXT`, `config.DIALER_PREFIKS`) | call-file `Context:` va fayl nomi prefiksi sozlanadi (Biolife: `biolife-chiquvchi`, `biolife_`) | umumiy serverda `/var/spool/asterisk/outgoing` bitta: Sun dialeri `sun_*.call` ni o'ziniki deb kutardi va Biolife qo'ng'iroqlari Sun'ning `sun-chiquvchi` kontekstiga (Sun boti) tushardi | o'zgarishsiz: config'da nom yo'q — `sun-chiquvchi` / `sun_` |
+
+Boshqa dvigatelga tegishli o'zgarishlar: `sunop/business.py` da `COMPANY` endi og'zaki brend ("Biolayf") — dvigatel uni faqat ovozda (`xotira.RESUME_GREETING`) va bannerda ishlatadi. `sunop/config.py` dagi Kumush kalitlari (katalog, OX, B2B, PostgreSQL) olib tashlandi; dvigatel o'qiydigan `VL_TTS_VOICE_ROP`, `ROP_PAUZA_SECS`, `ROP_ISMI*` qoldirildi.
+
+**Ochiq (dvigatel):** `xotira.known_line` (uzilgan qo'ng'iroq tiklanganda LLM'ga "ma'lum ma'lumot" qatori) Sun kalitlarini (viloyat, kVt) o'qiydi — Biolife'da bo'sh qatordir; buyurtma holatini ham tiklash kerak bo'lsa `ctx.buyurtma` ni xotiraga yozish ilgagi kerak. `xotira.RESUME_GREETING_RU` ruscha matn ichida lotincha "Biolayf" aytadi.
+
+---
+
+> **Maqsad (Kumush qismi):** Sun-Hightech dvigateliga (`sunop` @ 23a8000) Kumush Nur uchun qo'shilgan har bir kichik ilgakni (hook) bir joyda yozish: qaysi fayl, qaysi funksiya, nima uchun va Sun'ga qanday qaytariladi.
 > **Qoida (QURILISH_REJASI.md §0.1):** dvigatel fayllari Sun bilan bir xil qoladi; ilgak minimal, kodda `# KUMUSH:` izohi bilan belgilangan. Hamma ilgak `getattr(..., default)` bilan yozilgan: kompaniya moduli (business / tools / prompts / personas) bu nomni bermasa, dvigatel Sun'dagidek ishlaydi. Shuning uchun ilgaklarni Sun'ga **o'zgartirmasdan** ko'chirish mumkin: Sun'ning business.py / tools.py da yangi nomlar yo'q, demak xatti-harakat o'zgarmaydi.
 > **Holat:** 2026-10-16 (W1 bot; integratsiya: C13, §3a, §5 e2e; tekshiruv tuzatishlari: G1, C4-C7, C11, C14 — [TEKSHIRUV_NATIJALARI.md](TEKSHIRUV_NATIJALARI.md)).
 

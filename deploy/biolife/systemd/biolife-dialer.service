@@ -1,0 +1,54 @@
+[Unit]
+Description=BIOLIFE chiquvchi qo'ng'iroqlar (sayt/Instagram lidlari -> Asterisk call-file -> AI operator), DIALER_YOQIQ=1 da
+After=network-online.target asterisk.service biolife-operator.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+OnFailure=biolife-alert@%n.service
+
+[Service]
+User=biolife
+Group=biolife
+UMask=0027
+WorkingDirectory=/opt/biolife
+# install.sh faqat DIALER_YOQIQ=1 va Asterisk'da biolife-chiquvchi yuklangan bo'lsa yoqadi (aks holda disable --now)
+ExecStart=/opt/biolife/venv/bin/python sun_dialer.py
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# dialer logida lid raqamlari bor — alohida journal
+LogNamespace=biolife
+Restart=always
+RestartSec=10
+# SIGTERM: davom etayotgan qo'ng'iroq natijasi 150 s gacha kutiladi (sunop/dialer.py STOP_GRACE_SECS)
+TimeoutStopSec=180
+CPUWeight=50
+MemoryMax=384M
+OOMScoreAdjust=200
+# ── Izolyatsiya: call-file spool'iga faqat SHU unit yoza oladi (bot va dashboard unitlarida /var/spool/asterisk
+#    yashirin). /var/spool/asterisk BITTA ReadWritePaths: tmp_biolife -> outgoing rename() bitta mount ichida bo'lsin
+#    (ikkita alohida yo'l ikki bind-mount bo'ladi va rename EXDEV beradi). Haqiqiy huquq — fayl tizimida: biolife
+#    faqat tmp_biolife (egasi) va outgoing (ACL u:biolife:rwx) ga yoza oladi, outgoing_done ni o'qiydi (ACL r-x) ──
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/biolife/data /var/spool/asterisk
+ReadOnlyPaths=/opt/biolife
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/opt/kumushnur -/etc/kumushnur -/etc/asterisk -/var/lib/asterisk/calls_sun -/var/lib/asterisk/calls -/var/lib/asterisk/calls_kumush -/var/spool/asterisk/monitor -/var/spool/asterisk/voicemail -/var/spool/asterisk/tmp_sun -/var/lib/asterisk/calls_biolife -/var/log/asterisk -/var/backups
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

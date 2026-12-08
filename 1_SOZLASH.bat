@@ -3,7 +3,7 @@ chcp 65001 >nul
 set PYTHONUTF8=1
 set PYTHONIOENCODING=utf-8
 cd /d "%~dp0"
-title KUMUSH NUR AI operator - sozlash
+title Biolife AI operator - sozlash
 if exist venv\Scripts\python.exe goto deps
 set "PY="
 for %%v in (3.12 3.11 3.13 3.10 3.14) do (

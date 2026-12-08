@@ -1,5 +1,5 @@
 """live.py: soxta Gemini sessiya va soxta AudioSocket bilan to'liq qo'ng'iroq (kiruvchi va chiquvchi):
-salom, tool'lar (KUMUSH: mahsulot_qidir, murojaat_saqla), xayrlashuvda go'shak, jurnal, fonda tahlil."""
+salom, tool'lar (BIOLIFE: hisobla, murojaat_saqla), xayrlashuvda go'shak, jurnal, fonda tahlil."""
 
 import asyncio
 import json
@@ -7,7 +7,6 @@ from types import SimpleNamespace as NS
 
 from sunop import jurnal, live, murojaat, tahlil, tools
 from sunop.audiosocket import KIND_AUDIO, CallInfo, packet, parse_call_info
-from tests.test_kumush_tools import katalog_index      # KUMUSH: sinov katalogi (§1 snapshot)
 
 
 class FakeWriter:
@@ -133,10 +132,10 @@ def test_call_info():
 
 def test_kiruvchi_qongiroq():
     script = [
-        _content(user="Assalomu alaykum, uyimga panel qo'ymoqchiman", bot="Juda yaxshi.", audio=True),
+        _content(user="Assalomu alaykum, suv buyurtma qilmoqchiman", bot="Albatta.", audio=True),
         _content(done=True),
-        _tool("mahsulot_qidir", {"sorov": "PP quvur 20 mm"}), "TOOL",
-        _content(bot="PP quvur yigirma millimetr bor, donasi o'n ikki ming so'm.", audio=True, done=True),
+        _tool("hisobla", {"mahsulotlar": [{"mahsulot": "s189", "soni": 5}]}), "TOOL",
+        _content(bot="Beshta o'n sakkiz butun to'qqiz litrlik bir yuz o'n ming so'm bo'ladi.", audio=True, done=True),
         _tool("boom", {}), "TOOL",
         _tool("murojaat_saqla", {"turi": "savol", "mazmun": {"matn": "yetkazib berish", "ism": "Anvar"}}), "TOOL",
         GOODBYE,
@@ -149,7 +148,6 @@ def test_kiruvchi_qongiroq():
         return await real(name, args, ctx)
 
     live.handle_tool_call = flaky
-    tools.set_katalog(katalog_index())
     try:
         session, client, writer = asyncio.run(_run(CallInfo("in", "998901234567"), script, "11111111-aaaa"))
     finally:
@@ -158,26 +156,27 @@ def test_kiruvchi_qongiroq():
     # salom keshi yo'q — bot salomni o'zi aytdi (SYSTEM ko'rsatmasi)
     assert session.client_content[0][0] == "user" and "salomni ayt" in session.client_content[0][1]
     assert "INBOUND" in client.configs[0].system_instruction.parts[0].text
-    assert session.tool_responses[0]["topildi"] >= 1 and session.tool_responses[2]["ok"]
+    assert session.tool_responses[0]["jami_som"] == 110000 and session.tool_responses[2]["ok"]
     assert writer.buf.count(bytes([KIND_AUDIO])) > 10 and session.audio_in > 0
     rec = jurnal.get_call("11111111-aaaa")
     assert rec["status"] == "tugadi" and len(rec["turns"]) >= 3 and rec["direction"] == "in"
-    assert rec["lead_data"]["keyingi_qadam"] == "menejer_boglanadi" and rec["calc"]["qidiruvlar"][0]["id"] == "ox:1"
+    assert rec["lead_data"]["keyingi_qadam"] == "qayta_qongiroq" and rec["calc"]["hisoblar"][0]["jami"] == 110000
     assert murojaat.royxat(call_id="11111111-aaaa")[0]["turi"] == "savol"
     assert rec["odoo_status"] == "odoo_yoq"                              # sinovda Odoo sozlanmagan
     assert rec["analysis"]["lid"]["mavzu"] == "narx" and rec["analysis"]["lid"]["ism"] == "Anvar"   # bot ustun
 
 
 def test_chiquvchi_qongiroq_mijoz_jim():
-    job = jurnal.add_job("931119999", "Bobur", 42, {"ism": "Bobur", "sorov": "Sement narxi"})
-    script = ["SAY", _content(bot="Assalomu alaykum, Bobur! Men KUMUSH NUR stroy marketdan, Dilnoza.",
+    job = jurnal.add_job("931119999", "Bobur", 42, {"ism": "Bobur", "sorov": "Suv narxi"})
+    script = ["SAY", _content(bot="Assalomu alaykum, Bobur! Men Biolayf kompaniyasidan, Dilnoza.",
                               audio=True, done=True),
               _content(user="Keyinroq qiling", done=False),
-              _tool("murojaat_saqla", {"turi": "savol", "mazmun": {"matn": "ertaga qo'ng'iroq qiling"}}), "TOOL",
+              _tool("murojaat_saqla", {"turi": "qayta_qongiroq", "mazmun": {"matn": "ertaga qo'ng'iroq qiling",
+                                                                "qachon": "ertaga"}}), "TOOL",
               GOODBYE]
     session, client, _ = asyncio.run(_run(CallInfo("out", "931119999", 42, job), script, "22222222-bbbb"))
     prompt = client.configs[0].system_instruction.parts[0].text
-    assert "OUTBOUND" in prompt and "name: Bobur" in prompt and "Sement narxi" in prompt
+    assert "OUTBOUND" in prompt and "name: Bobur" in prompt and "Suv narxi" in prompt
     assert any("OPENER" in c[1] for c in session.client_content)          # mijoz jim — bot o'zi boshladi
     rec = jurnal.get_call("22222222-bbbb")
     assert rec["direction"] == "out" and rec["lead_id"] == 42 and rec["job_id"] == job
@@ -204,4 +203,7 @@ def test_sigterm_bilan_toxtash():
 
     asyncio.run(main())
     rec = jurnal.get_call("osilgan-1")
-    assert rec["status"] == "tugadi" and rec["odoo_status"] == "kutmoqda"   # lid ma'lumoti Odoo'ga ketadi
+    # recover_stuck_calls: servis to'xtagan payt "jarayonda" qolgan qo'ng'iroq "xato"/"uzildi" bo'lib yopiladi
+    # (Windows'da bu sinov o'tkazib yuboriladi — faqat Linux serverida ishlaydi)
+    assert rec["status"] == "xato" and rec["ended_by"] == "uzildi"
+    assert rec["odoo_status"] in ("kutmoqda", "odoo_yoq")   # lid ma'lumoti Odoo'ga ketadi (Odoo sozlanmagan bo'lsa — odoo_yoq)

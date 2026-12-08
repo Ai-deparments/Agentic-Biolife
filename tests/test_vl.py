@@ -1,7 +1,7 @@
 """VoiceLab operatori (vl_call.py): soxta VoiceLab serveri (LLM SSE, realtime STT/TTS WebSocket) va soxta Asterisk
 (AudioSocket 8 kHz) bilan haqiqiy vaqtda to'liq qo'ng'iroqlar. Mijoz ovozi o'rniga ton: chastota → matn (soxta STT).
 
-  - kiruvchi: salom keshdan darhol, savol → javob (oldindan javob), tool (KUMUSH: mahsulot_qidir), xayrlashuvdan keyin go'shak, jurnal,
+  - kiruvchi: salom keshdan darhol, savol → javob (oldindan javob), tool (BIOLIFE: hisobla), xayrlashuvdan keyin go'shak, jurnal,
     fonda tahlil (VoiceLab LLM, Gemini'siz);
   - mijoz pauza qilib gapni davom ettirdi — oldindan javob tashlandi, javob butun gapga;
   - mijoz bot gapini bo'ldi — bot to'xtadi; bot gapirayotganda qisqa "ha" — e'tiborsiz;
@@ -24,7 +24,6 @@ from aiohttp import web
 from sunop import business, jurnal, tahlil, tools, vl_call, xotira
 from sunop.audiosocket import KIND_AUDIO, KIND_HANGUP, KIND_UUID, packet, read_packet
 from sunop.config import CALLS_DIR, VOICELAB_API_KEY
-from tests.test_kumush_tools import katalog_index      # KUMUSH: sinov katalogi (§1 snapshot)
 
 PORT = int(os.environ.get("SUN_SINOV_VL_PORT", "0"))
 ANSWER = "Albatta, uyingiz uchun stansiya tanlab beramiz. Qaysi viloyatdansiz?"
@@ -97,9 +96,9 @@ class Mock:
         await asyncio.sleep(1.5 if "sekin" in user else 0.25)  # birinchi token ~0,25 s ("sekin" — bot o'ylaydi)
         if last["role"] == "user" and "million" in user:
             await resp.write(ev({"role": "assistant", "tool_calls": [{"index": 0, "id": "call_h", "type": "function",
-                                 "function": {"name": "mahsulot_qidir", "arguments": ""}}]}))
+                                 "function": {"name": "hisobla", "arguments": ""}}]}))
             await resp.write(ev({"tool_calls": [{"index": 0, "function": {
-                "arguments": '{"sorov": "PP quvur 20 mm"}'}}]}))
+                "arguments": '{"mahsulotlar": [{"mahsulot": "s189", "soni": 5}]}'}}]}))
             await resp.write(ev(finish="tool_calls"))
         else:
             if last["role"] == "tool":
@@ -281,7 +280,6 @@ async def fake_asterisk(port, call_id, script, wait_hangup=True, info="in|998901
 
 async def _with_operator(fn, mock: Mock | None = None):
     mock = mock or Mock()
-    tools.set_katalog(katalog_index())                         # KUMUSH: tool sinov katalogidan javob beradi
     runner = await start_mock(mock)
     stack = vl_call.VoiceLabStack()
     try:
@@ -326,7 +324,7 @@ def test_inbound_full_call():
     assert any(t["user_text"] == "uyimga quyosh panel kerak" and t["bot_text"] == ANSWER for t in turns), turns
     assert any(t["user_text"] == "oyiga to'rt million to'layman" and t["bot_text"] == AFTER_TOOL for t in turns), turns
     assert any(business.GOODBYE in t["bot_text"] for t in turns), turns
-    assert (rec.get("calc") or {}).get("qidiruvlar"), "mahsulot_qidir natijasi jurnalda yo'q"
+    assert (rec.get("calc") or {}).get("hisoblar"), "hisobla natijasi jurnalda yo'q"
 
 
 def test_inbound_turns_and_tools():
@@ -344,7 +342,7 @@ def test_inbound_turns_and_tools():
     texts = _user_texts(out["bodies"])
     assert "oyiga to'rt million to'layman" in texts, texts
     tool_rounds = [b for b in out["bodies"] if b["messages"][-1]["role"] == "tool"]
-    assert tool_rounds and '"topildi"' in tool_rounds[0]["messages"][-1]["content"], "mahsulot_qidir bajarilmadi"
+    assert tool_rounds and '"jami_som": 110000' in tool_rounds[0]["messages"][-1]["content"], "hisobla bajarilmadi"
     assert out["analysis"] >= 1, "tahlil VoiceLab'da bo'lmadi"
     assert all("[SYSTEM: Mijoz qo'ng'iroq qildi.]" == b["messages"][1]["content"] for b in out["bodies"]
                if len(b["messages"]) > 2), "tarix boshida qo'ng'iroq belgisi yo'q"
@@ -446,7 +444,7 @@ def test_memory_restore_after_drop():
     contents = [m.get("content") or "" for m in b]
     assert "oyiga to'rt million to'layman" in contents, "oldingi suhbat tiklanmadi"
     assert xotira.RESUME_GREETING in contents, "uzilish salomi tarixda yo'q"
-    assert any("tool_call_id" in m for m in b), "oldingi tool natijasi (mahsulot_qidir) tiklanmadi"
+    assert any("tool_call_id" in m for m in b), "oldingi tool natijasi (hisobla) tiklanmadi"
 
 
 def test_rescue_when_voicelab_fails():
@@ -507,7 +505,6 @@ def test_text_chat_voicelab():
     th = threading.Thread(target=serve, daemon=True)
     th.start()
     assert ready.wait(10)
-    tools.set_katalog(katalog_index())
     rt = VLRuntime()
     try:
         s = VLMatnSuhbat(rt, "in", "998900000009")
@@ -523,7 +520,7 @@ def test_text_chat_voicelab():
         loop.call_soon_threadsafe(loop.stop)
         th.join(5)
     assert hello.startswith("Assalomu alaykum") and a1 == AFTER_TOOL and a2 == business.GOODBYE, (hello, a1, a2)
-    assert s.ended and s.ctx.calc.get("qidiruvlar") and "mahsulot_qidir" in s.tool_names(), s.tool_names()
+    assert s.ended and s.ctx.calc.get("hisoblar") and "hisobla" in s.tool_names(), s.tool_names()
     assert analysis and analysis["sotuv_ehtimoli"] == 70 and said == ANSWER, (analysis, said)
 
 

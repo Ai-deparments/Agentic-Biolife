@@ -1,167 +1,131 @@
-# Kumush Nur: savollar (javobni har savol ostidagi "Javob:" qatoriga yozing)
+# Biolife: savollar (javobni har savol ostidagi "Javob:" qatoriga yozing)
 
-> **Holat:** 2026-10-16. **(A)** = ishni boshlashdan oldin kerak, **(B)** = birinchi sinov qo'ng'iroqlaridan oldin, **(C)** = keyinroq ham bo'ladi.
-> Javob bilmasangiz "bilmayman, kompaniyadan so'rayman" deb yozing, shuning o'zi ham yordam beradi.
+> **Holat:** 2026-10-21, anketa (66/72 maydon) asosida. **(A)** = ishga tushirishdan oldin kerak, **(B)** = birinchi sinov qo'ng'iroqlaridan oldin, **(C)** = keyinroq ham bo'ladi.
+> Har savolda: nima uchun kerak va javob bo'lguncha bot nima qiladi (xavfsiz standart). Parol va kalitlarni bu faylga yozmang.
 
-## T. Telefoniya va server
+## T. Telefoniya (SIP)
 
-**T1 (A). MUHIM.** Tekshirdim: `vos.uztelecom.uz` SIP server emas, bu Uztelecom'ning **FreePhone / intellektual raqamlar portali** (raqamga kelgan qo'ng'iroqni qayerga yo'naltirishni boshqarish). Demak `5000808` + parol, ehtimol, shu portalga kirish logini ([TEXNIK_TOPILMALAR.md](TEXNIK_TOPILMALAR.md) §1).
-Kompaniyadan so'rang: (a) bu ma'lumotlar yozilgan Uztelecom hujjatining rasmi (ustida "SIP server" deb yozilganmi yoki "личный кабинет / IN-услуги"?); (b) mijozlar hozir qaysi raqamga qo'ng'iroq qiladi (to'liq, masalan +998 55 500 08 08 yoki 71 ...); (c) hozir qo'ng'iroqlarni kim va qanday qabul qiladi (operatorlar telefoni, IP-telefon, mobil raqamga yo'naltirish?).
+**T1 (A). MUHIM.** Reklamadagi raqam **55 500 25 55**, anketadagi SIP login va CallerID esa boshqa raqam (55 514 …). Mijoz 55 500 25 55 ga qo'ng'iroq qilsa, u SIP liniyaga yo'naltirilganmi? Yoki bot uchun berilgan liniya boshqa raqammi?
+*Nega:* bot faqat SIP liniyaga kelgan qo'ng'iroqni eshitadi. *Hozircha:* bot salomda raqam aytmaydi; "shu raqamga qo'ng'iroq qiling" degan joyda 55 500 25 55 aytiladi.
 Javob:
 
-**T2 (A).** Bot uchun Uztelecom'dan **SIP ulanish varaqasi** olish kerak: SIP server IP/host va port, login formati, parol, registratsiya yoki IP orqali ulanish, qaysi IP'lardan qo'ng'iroq keladi, kanallar soni, **caller ID (mijoz raqamini ko'rsatish) yoqilsin**, chiquvchi/xalqaro qo'ng'iroqlar bloklansin. Buni kim so'raydi: siz yoki kompaniya? (Parollarni bu faylga yozmang.)
+**T2 (A).** Anketada "auth user" maydonida e-mail yozilgan. Odatda utel'da SIP auth username = SIP login (raqam), e-mail esa shaxsiy kabinet logini. Utel bergan SIP varaqasining rasmini yuboring (parolni yopib).
 Javob:
 
-**T3 (A).** Uztelecom bitta liniyada bir vaqtda nechta qo'ng'iroq beradi (kanallar soni)? Bir vaqtda eng ko'p nechta mijoz qo'ng'iroq qiladi?
+**T3 (A). MUHIM.** Anketada "bu liniya boshqa joyda ham ro'yxatdan o'tganmi: Ha". Bitta akkaunt ikki joyda (ofisdagi IP-telefon yoki dastur va bizning server) ro'yxatdan o'tsa, qo'ng'iroqlar ikkiga bo'linadi va bot ba'zan umuman eshitmaydi (POYDEVOR 10-bo'lim). Variantlar: (a) u yerdagi registratsiyani o'chirish; (b) utel'dan bot uchun alohida SIP akkaunt (yoki raqam) olish va reklama raqamini unga yo'naltirish; (c) utel'da "parallel qo'ng'iroq" (fork) yoqish. Qaysi biri?
 Javob:
 
-**T4 (A).** Bot qaysi serverda ishlaydi: Sun yoki Adamari bilan bir serverdami, yangi VPS'dami? Server Uztelecom'ga qanday IP bilan chiqadi (statik IP bormi)? Uztelecom bizning server IP'sidan registratsiyani qabul qiladimi?
+**T4 (A).** Chiquvchi qo'ng'iroq (lidlarga) shu SIP akkauntda ochiqmi? Mijozga anketadagi CallerID ko'rinadimi (yoki reklama raqami 55 500 25 55 ko'rinsinmi)? Xalqaro qo'ng'iroqlar bloklanganini utel yozma tasdiqlasin (toll-fraud'ga qarshi).
 Javob:
 
-**T5 (B).** Bu liniya hozir boshqa joyda (masalan ofisdagi IP-telefon yoki boshqa dasturda) ro'yxatdan o'tganmi? Bitta akkaunt ikki joyda ro'yxatdan o'tsa qo'ng'iroqlar adashadi, shuning uchun bot ulanganda u yerdan o'chirish kerak.
+**T5 (B).** Transport: UDP 5060 (standart)mi yoki TCP? Utel qaysi IP'lardan qo'ng'iroq yuboradi (firewall uchun)?
 Javob:
 
-**T6 (B).** Ish vaqtidan tashqari (masalan kechasi) qo'ng'iroq kelsa, bot javob beraversinmi (24/7) yoki "ish vaqtimiz 08:00-21:00" deb lead yozsinmi?
+**T6 (B).** Bot qaysi serverda ishlaydi: Sun/Adamari/Kumush bilan umumiy Toshkentdagi VPS'dami yoki alohida? Utel bizning server IP'sidan registratsiyani qabul qiladimi (ba'zan IP ro'yxatga qo'shish kerak)?
 Javob:
 
-**T7 (B). MAJBURIY, `--reload` dan oldin.** Uztelecom bu SIP akkauntda **chiquvchi va xalqaro qo'ng'iroqlarni bloklaganini** yozma tasdiqlasin. Bot faqat kiruvchi; serverda ham chiquvchi yo'l yopilgan (aor yo'q, provayder so'roviga javob yo'q), lekin server Sun va Adamari bilan umumiy — provayder tomonidagi blok toll-fraud'ga qarshi oxirgi to'siq. Kim so'raydi va tasdiq qachon keladi?
+## M. Mahsulot, narx va aksiya
+
+**M1 (A). ENG MUHIM.** 18,9 litrlik idish (baklashka, tara): 22 000 so'mga faqat suv kiradimi (bo'sh idish almashtiriladi)? Yangi mijozda bo'sh idish bo'lmasa, idish narxi qancha? 10 va 5 litrlik bir martalik idishdami?
+*Hozircha:* bot "idish bo'yicha aniq ma'lumotni operatorimiz aytadi" deydi va buyurtma izohiga "idish masalasi" deb yozadi.
 Javob:
 
-## P. Operator (persona) va til
-
-**P1 (A).** Operator o'zini qanday ism bilan tanishtiradi (masalan "Gulnoza")? Salomlashish so'zma-so'z qanday bo'lsin, o'zbekcha va ruscha (masalan: "Assalomu alaykum, KUMUSH NUR stroy market, Gulnoza tinglayman")?
+**M2 (A).** Zam-zam 0,33 l: bir blokda nechta shisha? 25 000 so'm bitta blok narximi? Eng kam buyurtma 6 blok, "2+1" aksiyasi esa 2 blokdan boshlanadi: qaysi biri to'g'ri (masalan, eng kam 2 blokmi)?
+*Hozircha:* eng kam 6 blok; bonus hisoblanadi, operator guruhda tasdiqlaydi.
 Javob:
 
-**P2 (A).** "Ikki xil operator, bittasi ishlaydi" degan gapingizni aniqlashtiraylik:
-- (a) bitta operator (Gulnoza), u o'zbekcha ham, ruscha ham gapiradi;
-- (b) ikkita operator: o'zbekchasi va ruschasi alohida ism bilan, ikkalasi ham Gulnoza ovozida;
-- (c) boshqa variant.
+**M3 (A).** Eng kam buyurtma har mahsulotga alohidami? Masalan 1 ta 18,9 l + 5 ta 10 l bo'ladimi yoki 18,9 dan kamida 2 ta shartmi?
+*Hozircha:* har mahsulotga alohida.
 Javob:
 
-**P3 (A).** Qo'ng'iroq birinchi qaysi tilda boshlanadi: o'zbekchami? Mijoz ruscha gapirsa, bot ruschaga o'tadi (Sun'dagidek). Shu to'g'rimi?
+**M4 (A).** Bonus karralimi: 10 ta 18,9 l olsa 1 blokmi yoki 2 blok Zam-zam? Har xil mahsulot bonuslari qo'shiladimi (5 ta 18,9 l + 12 ta 5 l = 2 blok)?
+*Hozircha:* har shartga bitta blok (kam va'da); xabarda "operator tasdiqlasin".
 Javob:
 
-**P4 (B).** Bot "men virtual (AI) operatorman" deb o'zini tanishtirsinmi? (Sun'da tanishtirmaydi, lekin so'rashsa hech qachon "odamman" demaydi.)
+**M5 (B).** Narxlar qanchalik tez-tez o'zgaradi? O'zgarganda kim bizga aytadi (yoki narxni Linko'dan avtomatik olaylikmi, K1)?
 Javob:
 
-**P5 (B).** Qo'ng'iroqlar yozib olinsinmi (dashboard'da tinglash uchun)? Ha bo'lsa, necha kun saqlansin va boshida "suhbat yozib olinadi" deb aytilsinmi?
+**M6 (B).** Kuler (suv apparati), pompa, stakan kabi boshqa mahsulot sotasizmi? Mijoz so'rasa bot nima desin?
+*Hozircha:* "bu bo'yicha operatorimiz aytadi" va savol murojaati yoziladi.
 Javob:
 
-## R. ROP agenti va eskalatsiya
+## Y. Yetkazib berish, to'lov, qaytarish
 
-**R1 (A).** "ROP" (savdo bo'limi boshlig'i) qanday bo'ladi?
-- (a) **AI agent**: boshqa ism va ovoz bilan (masalan erkak ovozi), vakolati kattaroq, shikoyatni to'liq qabul qiladi, xotirjam qiladi, yechim taklif qiladi; qo'ng'iroq shu botning ichida o'tadi;
-- (b) **real odam**: bot qo'ng'iroqni ROP'ning telefon raqamiga o'tkazadi (ROP javob bermasa nima bo'ladi?);
-- (c) avval AI ROP, u ham hal qila olmasa real odamga.
+**Y1 (A).** Yetkazish hududi: faqat Toshkent shahrimi yoki viloyatning yaqin joylari ham (Qibray, Yangiyo'l, Chirchiq ...)? Shahardan tashqariga so'rashsa bot nima desin?
+*Hozircha:* "hozircha faqat Toshkent shahri bo'yicha yetkazamiz", savol murojaati yoziladi.
 Javob:
 
-**R2 (A).** ROP'ning ismi nima bo'ladi (masalan "Farrux Yangiboev" yoki boshqa)? Real odamga o'tkazilsa, raqami va qaysi soatlarda javob beradi?
+**Y2 (B).** "24 soat ichida": aniq vaqt oralig'i tanlanadimi (ertalab / tushdan keyin)? Yakshanba va kechqurun yetkazasizmi? Kuryer borishdan oldin qo'ng'iroq qiladimi?
 Javob:
 
-**R3 (B).** ROP nimalarni qila oladi: chegirma va'da qila oladimi (masalan 3-5 %)? Qaytarishni qabul qilishga va'da bera oladimi? Yoki faqat "shikoyatingiz yozildi, rahbariyat 1 soat ichida bog'lanadi" deydimi?
+**Y3 (B).** To'lov qachon: kuryerga yetkazilganda (naqd yoki Click/Payme/Uzum) yoki oldindan? Perechisleniye uchun nima kerak (kompaniya nomi, STIR, shartnoma)?
 Javob:
 
-**R4 (B).** Shikoyat yoki ROP'ga o'tkazilgan qo'ng'iroq haqida kimga darhol xabar ketsin (Telegram guruh yoki odam)? Javob qaytarish muddati (SLA) qancha?
+**Y4 (B).** Mijoz Bektemirdagi omborga kelib o'zi olib keta oladimi? Qaysi soatlarda?
 Javob:
 
-## S. Sotuv, buyurtma va to'lov
-
-**S1 (A).** Bot telefonda **buyurtma qabul qiladimi** (mahsulot, miqdor, manzil, vaqt) yoki faqat ma'lumot berib, **lead** (so'rov) yozadimi va menejer qayta qo'ng'iroq qiladimi? Nizomda "so'rov qoldirgan mijozga 15 daqiqa ichida qayta aloqa" deyilgan.
+**Y5 (B).** Qaytarish va almashtirish (24-48 soat): qaysi holatda (plomba ochilmagan, ta'mi yoki rangi o'zgargan, idish shikastlangan)? Pul qaytariladimi yoki faqat almashtiriladi?
 Javob:
 
-**S2 (A).** Lead va buyurtmalar qayerga tushadi: CRM bormi? Yo'riqnomada "CRM (Hub) tizimi" deyilgan: bu qaysi dastur (amoCRM, Bitrix24, OX ichidagi CRM, boshqa)? Yoki faqat bizning dashboard va Telegram?
+## P. Operator (persona)
+
+**P1 (A).** Brend talaffuzi: "Biolayf" deb aytsinmi yoki "Bio-layf", "Biolife" (inglizcha)? Birinchi sinovdan keyin salomning ovozli faylini sizga yuboramiz.
 Javob:
 
-**S3 (A).** Perechisleniye (shartnoma bo'yicha bank o'tkazmasi): mijoz raqami **qaysi menejerga** va qanday yuborilsin (Telegram username, guruh yoki SMS)? Bot qaysi ma'lumotlarni so'rasin: kompaniya nomi, STIR (INN), kontakt ismi, kerakli mollar, hajm?
+**P2 (B).** Anketada faqat o'zbek tili. Toshkentda ruschada gapiradigan mijoz ko'p: bot ruschaga to'liq o'tsinmi yoki faqat qisqa ruscha javob berib, operator qayta qo'ng'iroq qilsinmi?
+*Hozircha:* qisqa, sodda ruscha javob (buyurtmani ham qabul qiladi).
 Javob:
 
-**S4 (B).** To'lov usullari: naqd, karta (Uzcard/Humo), Click/Payme, perechisleniye, muddatli to'lov bormi?
+**P3 (B).** Ovoz: VoiceLab'dagi ayol ovozlaridan tanlaysizmi? Hozir sinalgani "Gulnoza" ovozi, ism "Madina".
 Javob:
 
-**S5 (B).** Yetkazib berish: 10 mln so'mdan kam xaridda narxi qancha? Toshkentdan tashqariga (viloyatlarga) yetkazasizmi? Qaysi do'kon/ombordan jo'natiladi?
+**P4 (B).** Qo'ng'iroqlar yoziladi (anketa: ha). Necha kun saqlansin (hozir 30)? Boshida "suhbat sifat uchun yozib olinadi" deb aytilsinmi?
 Javob:
 
-**S6 (B).** Chegirma: bot qanday javob bersin? Masalan: "chegirma hajmga qarab beriladi, aniq foizni menejerimiz aytadi" (bot o'zi foiz aytmaydi). Hozir aksiyalar bormi?
+## O. Bosh operator va eskalatsiya
+
+**O1 (A).** "Noodatiy savollarda bosh operatorga": bosh operatorning ismi va telefon raqami? Qaysi soatlarda javob beradi? Bot qo'ng'iroqni unga **jonli ulasinmi** (mijoz kutib turadi; utel'da chiquvchi qo'ng'iroq ochiq bo'lishi kerak) yoki faqat guruhga yozib, **bosh operator o'zi qayta qo'ng'iroq qilsinmi**?
+*Hozircha:* faqat qayta qo'ng'iroq (jonli ulash tayyor, lekin sinalguncha o'chiq).
 Javob:
 
-**S7 (B).** "Bozordagi raqobatchilardan arzon", "15 yildan ortiq bozorda", "har bir molga sifat sertifikati bor": bot shu gaplarni aytaversinmi?
+**O2 (B).** Ish vaqtidan tashqarida kelgan buyurtmani ertalab kim tasdiqlaydi va mijozga qo'ng'iroq qiladimi?
 Javob:
 
-**S8 (C).** Kafolat muddatlari kategoriyalar bo'yicha qanday (elektr asboblar, quvurlar, bo'yoq ...)?
+**O3 (B).** Shikoyat (suv sifati, kuryer) kelganda kim javob beradi va qancha vaqtda (masalan 1 soat)? Bot shu muddatni aytsinmi?
 Javob:
 
-## K. Katalog va OX-system
+## L. Lidlar va xabarlar
 
-**K1 (A).** OX-system (oxapp.io) bilan ulanishning to'g'ri yo'li ([TEXNIK_TOPILMALAR.md](TEXNIK_TOPILMALAR.md) §2): kompaniya OX'dagi **Sozlamalar → "API token"** ni beradi va OX qo'llab-quvvatlashidan (+998 78 113 61 11) yozma tasdiq olinadi: shu token bilan mahsulotlar, lokatsiya bo'yicha qoldiq va narxlarni faqat o'qish mumkinmi, so'rovlar limiti qancha. **OX login-parolini bizga berish litsenziyaga zid** (oferta 7.1.3), shuning uchun bunday qilmaymiz. Kompaniya OX'dagi "owner" kim va OX menejeri bilan kim gaplashadi? Kompaniyaning OX subdomeni nima (`<subdomen>.ox-sys.com`)?
+**L1 (A).** Chiquvchi qo'ng'iroq: sayt va Instagram'dagi arizalar hozir qayerga tushadi (sayt formasi e-mail'gami, Telegram'gami, Instagram Direct'gami, Linko'gami)? Biz ularni avtomatik olishimiz uchun: sayt formasi bizning `/api/lid` manzilimizga yuborilishi mumkin (dasturchingizga namunasini beramiz), qolganlari dashboard'ga qo'lda yoki CSV bilan qo'shiladi.
 Javob:
 
-**K2 (A).** OX'dan **10-20 ta mahsulotning namunaviy eksportini** (Excel) yubora olasizmi? Unda qaysi ustunlar borligini ko'rishim kerak: nom, artikul, shtrix-kod, kategoriya, brend, rang, o'lcham, birlik, narx (chakana/ulgurji), qoldiq.
+**L2 (B).** @Biolife24_bot nima qiladi (mijozlar buyurtma beradimi)? Undan lidlar olsak bo'ladimi?
 Javob:
 
-**K3 (A).** Qoldiq **har bir do'kon va ombor bo'yicha alohida** (Hub, Spoke-2) ko'rinadimi yoki faqat umumiy son?
+**L3 (A).** Telegram guruh `@biolife24_Support`: bu guruhmi (kanal emas)? Bizning xabar botimizni (masalan @biolife24_ai_bot) guruhga qo'shib, xabar yozishga ruxsat berasizmi? Guruhda kimlar bor (shaxsiy ma'lumot — mijoz raqami va manzili — guruhga tushadi)?
 Javob:
 
-**K4 (A).** OX'dagi mahsulot nomlari qaysi tilda va yozuvda: ruscha, o'zbekcha kirill, o'zbekcha lotin yoki aralash?
+**L4 (B).** Chiquvchi qo'ng'iroq soatlari: 09:00-17:00 har kuni to'g'rimi? Bitta lidga necha marta urinish (hozir 3 marta, 1 soat oraliq)?
 Javob:
 
-**K5 (B).** Bitta mahsulotning har rangi alohida mahsulot (alohida artikul) bo'lib turadimi yoki bitta mahsulotda ranglar ro'yxati bormi?
+## K. Katalog va tizimlar
+
+**K1 (C).** "Linko" dasturi: API bormi (narx va buyurtma)? Buyurtmalarni Linko'ga ham yozish kerakmi yoki faqat Telegram guruh yetarlimi?
 Javob:
 
-**K6 (B).** OX'da "metrlab sotiladi" (metraj) belgisi bormi? Bu qaytarish qoidasi uchun muhim (metrajli mol sifatli bo'lsa qaytarilmaydi).
+**K2 (C).** Doimiy mijozlar bazasi bormi (raqam → manzil)? Bo'lsa, bot qo'ng'iroq qilgan mijozning manzilini oldindan bilib "shu manzilgami?" deb so'raydi (hozir faqat biz orqali berilgan oldingi buyurtmadan).
 Javob:
 
-**K7 (B).** Bot mijozga **aniq qoldiq sonini** aytsinmi ("Cho'lpondagi do'konda 34 qop bor") yoki faqat "bor / tugagan"?
+## D. Dashboard va ishga tushirish
+
+**D1 (B).** Dashboard'ga kimlar kiradi (menejer va operatorlar)? Nechta login kerak?
 Javob:
 
-**K9 (B).** OX webhook'lari (qoldiq va narx o'zgarganda darhol xabar) yoqilsinmi? Buning uchun bizning serverda ochiq HTTPS manzil kerak bo'ladi.
+**D2 (B).** Ishga tushirish sanasi (anketada bo'sh)? Avval faqat 3 ta test raqamdan sinaymiz, keyin hammaga.
 Javob:
 
-**K8 (B).** "DAG" deganingiz: sizda Airflow allaqachon ishlab turibdimi? Bo'lmasa oddiy taymer (har 30 daqiqa) ham ishonchli, men shuni tavsiya qilaman.
+**D3 (C).** Hayit kunlarining aniq sanalari (har yil): Ramazon va Qurbon hayitining birinchi kunimi ikkalasi ham?
 Javob:
 
-## M. Mahsulot tarkibi (saytlardan)
-
-**M1 (B).** Asosiy brendlar va ishlab chiqaruvchilar ro'yxati bormi (masalan plastik quvur, sement, bo'yoq, elektr asbob brendlari)? Yo'q bo'lsa, OX'dagi brend maydonidan ro'yxat chiqarib, sizga tasdiqlashga yuboraman.
-Javob:
-
-**M2 (B).** Tarkib qanchalik tez yangilansin: hammasi kuniga 1 marta yoki saytga qarab 2-3 kunda 1 marta?
-Javob:
-
-**M3 (B).** Qo'lda yasalgan va brendsiz mollar (ketmon, belkurak va h.k.) uchun tavsifni kim yozadi: siz, kompaniya, yoki men namunasini tayyorlab beraman va kompaniya tasdiqlaydimi?
-Javob:
-
-**M4 (C).** Mijoz "plastik qayerda ishlab chiqarilgan, qanday yasalgan" desa, bot faqat tasdiqlangan ma'lumotni aytadi, yo'q bo'lsa "mutaxassisimiz aytib beradi" deydi. Shu sizga to'g'rimi?
-Javob:
-
-## Q. Qaytarish va shikoyat
-
-**Q1 (A).** Qaytarish bo'yicha bot faqat tushuntiradimi va so'rovni yozadimi (yakuniy qarorni do'kon chiqaradi)? Yoki ba'zi holatlarda o'zi "ha, olib keling, almashtirib beramiz" deyishi mumkinmi?
-Javob:
-
-**Q2 (B).** Siz va'da qilgan "vozvrat bo'yicha hamma ma'lumot va O'zbekiston qonunlari": `ВОЗВРАТ ТОВАРА.docx` shuning o'zimi yoki yana hujjat bormi? Do'konning ichki qaytarish qoidasi (necha kun, chek shartmi, qaysi do'konga olib kelish) bormi?
-Javob:
-
-**Q3 (B).** Xodim ustidan shikoyatda bot qaysi ma'lumotlarni so'rasin: qaysi do'kon, qachon, xodimning ismi yoki tashqi ko'rinishi, nima bo'ldi, mijoz nima kutadi?
-Javob:
-
-## D. Dashboard va xabarlar
-
-**D1 (B).** Dashboard'ni kimlar ko'radi (siz, ROP, direktor)? Kirish login-parol bilan bo'lsinmi?
-Javob:
-
-**D2 (B).** Darhol Telegram xabarlari kerakmi: (a) har shikoyat, (b) har ROP'ga o'tkazish, (c) har perechisleniye lead'i, (d) kunlik hisobot? Qaysi guruh yoki odamlarga?
-Javob:
-
-**D3 (C).** Kunlik hisobotda nima bo'lsin: qo'ng'iroqlar soni, eng ko'p so'ralgan mahsulotlar, topilmagan mahsulotlar, shikoyatlar?
-Javob:
-
-## O. Umumiy
-
-**O1 (A).** Ishga tushirish muddati qachon kerak? Avval faqat test raqamlardan (sizning va kompaniyaning telefonlari) sinaymizmi?
-Javob:
-
-**O2 (B).** VoiceLab: Sun bilan bir akkauntdanmi yoki Kumush Nur uchun alohida akkaunt/kalit bo'ladimi? (Bir akkauntda bir vaqtdagi so'rovlar limiti umumiy bo'ladi.)
-Javob:
-
-**O3 (C).** 40 ta skript (`СКРИПТЛАР.docx` dagi ro'yxat) hali yozilmaganmi? Botning suhbat qoidalari shu ro'yxat asosida tayyorlanadi: men qoralamasini yozib, kompaniyaga tasdiqlashga beraymi?
+**D4 (C).** Anketaga yuklangan rasm (`photo_2026-09-04_16-22-08.jpg`): bu narxnoma yoki reklama bo'lsa, botga kerakli ma'lumot bormi?
 Javob:

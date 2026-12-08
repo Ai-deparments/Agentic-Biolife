@@ -1,0 +1,111 @@
+; BIOLIFE AI operator (Madina): dialplan — kiruvchi, chiquvchi (lidlarga), yozuv, bosh operatorga ulash (ixtiyoriy).
+; Shablon: deploy/biolife/asterisk/extensions_biolife.conf.tmpl -> /etc/asterisk/extensions_biolife.conf
+; (install.sh yaratadi; qo'lda tahrir qilmang). Asosiy extensions.conf ga faqat bitta qator: #include extensions_biolife.conf
+;
+; Sun'ning sinalgan naqshi (sunop/asterisk_conf.py: sun-bot-kiruvchi, sun-chiquvchi) Kumush ilgaklari bilan:
+; Answer -> UUID -> qo'ng'iroq ma'lumoti fayli ({{CALLS_DIR}}/<uuid>: "in|<raqam>||" yoki "out|<raqam>|<lid>|<ish>")
+; -> yozuv (MixMonitor -> {{YOZUV_DIR}}/<uuid>.wav) -> AudioSocket(127.0.0.1:{{BRIDGE_PORT}}) -> h: <uuid>.cause.
+;
+; XAVFSIZLIK (toll-fraud): Originate, System(), Queue, Transfer va "include =>" YO'Q. Dial() faqat bitta joyda —
+; bosh operatorga jonli ulash (OPERATOR_ULASH=1, ";ULASH;" qatorlari): raqam bot yozgan <uuid>.next faylidan, faqat
+; raqamlar, aniq 9 xona VA .env dagi BOSH_OPERATOR_RAQAM bilan bir xil bo'lsagina. Boshqa raqamga (xalqaro ham) yo'l
+; yo'q. biolife-chiquvchi ga faqat dialer call-file'i kiradi (Context: biolife-chiquvchi) — kiruvchidan Goto yo'q.
+;
+; POYDEVOR 2.5: Asterisk 20.6 da bot ulanishni yopgach AudioSocket -1 qaytaradi va kanal uziladi (keyingi qator hech
+; qachon ishlamaydi). TryExec(AudioSocket) dan keyin dialplan davom etishi — GIPOTEZA: OPERATOR_ULASH=1 faqat
+; ORNATISH.md 9-bo'limdagi tungi sinovdan keyin. OPERATOR_ULASH=0 (standart): Kumush'da sinalgan AudioSocket + Hangup.
+
+[biolife-kiruvchi]
+; Terilgan raqam (DID) odatda Request-URI'da keladi -> ${EXTEN}. Ba'zi provayderlarda u faqat To sarlavhasida bo'ladi,
+; Request-URI esa bo'sh (EXTEN=s). Ikkala holat ham botga; "+998..." ko'rinishi ham.
+exten => _X.,1,Set(BIOLIFE_DID=${FILTER(0-9+,${EXTEN})})
+ same => n,Goto(biolife-bot,s,1)
+exten => _+X.,1,Set(BIOLIFE_DID=${FILTER(0-9+,${EXTEN})})
+ same => n,Goto(biolife-bot,s,1)
+exten => s,1,Set(BIOLIFE_DID=s)
+ same => n,Goto(biolife-bot,s,1)
+
+[biolife-bot]
+exten => s,1,NoOp(BIOLIFE kiruvchi)
+;LOG; ; Birinchi qo'ng'iroqlar diagnostikasi (.env: SIP_LOG_BIRINCHI=1): DID qayerda kelyapti va caller ID bormi.
+;LOG; ; messages.log ga NOTICE bo'lib yoziladi; raqamning oxirgi 4 xonasi yashiriladi. Ishonch hosil qilgach:
+;LOG; ; .env da SIP_LOG_BIRINCHI=0, keyin install.sh va --reload.
+;LOG;  same => n,Log(NOTICE,BIOLIFE kiruvchi: EXTEN=${BIOLIFE_DID} To=${PJSIP_HEADER(read,To)} CALLERID=${CALLERID(num):0:-4}**** (${LEN(${CALLERID(num)})} xona))
+ ; Bir vaqtdagi qo'ng'iroqlar chegarasi (.env: BIOLIFE_MAX_CALLS, standart 3 — utel trunk'i 3 kanal). Avval guruhga
+ ; qo'shiladi, keyin sanaladi: bir paytda kelgan ikki qo'ng'iroq chegaradan oshib o'tmaydi. Chiquvchi (dialer)
+ ; qo'ng'iroqlar ham shu guruhda sanaladi. Kanal go'shak qo'yilganda guruhdan o'zi chiqadi.
+ same => n,Set(GROUP(biolife)=qongiroq)
+ same => n,GotoIf($[${GROUP_COUNT(qongiroq@biolife)} > {{BIOLIFE_MAX_CALLS}}]?band,1)
+ ; Kiruvchilar alohida ham sanaladi (.env: BIOLIFE_KIRUVCHI_MAX, masalan 2 — bitta liniya doim chiquvchiga qoladi)
+ same => n,Set(GROUP(biolife_kir)=kiruvchi)
+ same => n,GotoIf($[${GROUP_COUNT(kiruvchi@biolife_kir)} > {{BIOLIFE_KIRUVCHI_MAX}}]?band,1)
+ same => n,Answer()
+ same => n,Set(CALL_UUID=${SHELL(cat /proc/sys/kernel/random/uuid | tr -d '\n')})
+ ; raqam botga fayl orqali (FILTER: faqat raqam va +, fayl/shell injection bo'lmasin)
+ same => n,Set(FILE({{CALLS_DIR}}/${CALL_UUID})=in|${FILTER(0-9+,${CALLERID(num)})}||)
+ ; yozuv (anketa: "ha"): ikkala tomon bitta faylda; dashboard tinglaydi, biolife-yozuv-tozalash muddati o'tganini o'chiradi
+ same => n,MixMonitor({{YOZUV_DIR}}/${CALL_UUID}.wav)
+;ODDIY;  same => n,AudioSocket(${CALL_UUID},127.0.0.1:{{BRIDGE_PORT}})
+;ODDIY;  same => n,Hangup()
+;ULASH; ; --- Bosh operatorga jonli ulash (QURILISH_REJASI §6). Bot ibora aytib ulanishni yopadi; TryExec xatoni
+;ULASH; ;     ushlaydi va dialplan davom etadi (GIPOTEZA, POYDEVOR 2.5). Mijoz go'shak qo'ygan bo'lsa — h ga o'tadi.
+;ULASH;  same => n,TryExec(AudioSocket(${CALL_UUID},127.0.0.1:{{BRIDGE_PORT}}))
+;ULASH; ; bot ulashni so'ragan bo'lsa (tools.operator_ulash) — {{CALLS_DIR}}/<uuid>.next da raqam. CALL_UUID faqat
+;ULASH; ; UUID belgilaridan (fayl yo'li va shell uchun)
+;ULASH;  same => n,GotoIf($[${REGEX("^[0-9a-f-]{36}$" ${CALL_UUID})}]?:tugadi)
+;ULASH;  same => n,GotoIf($[${STAT(e,{{CALLS_DIR}}/${CALL_UUID}.next)}]?:tugadi)
+;ULASH;  same => n,Set(NEXT=${FILTER(0-9,${FILE({{CALLS_DIR}}/${CALL_UUID}.next,0,32)})})
+;ULASH; ; fayl o'chiriladi (CALL_UUID — yadro yaratgan UUID, yuqorida REGEX bilan tekshirilgan; shell'ga
+;ULASH; ; boshqa hech narsa tushmaydi)
+;ULASH;  same => n,Set(BIOLIFE_RM=${SHELL(rm -f {{CALLS_DIR}}/${CALL_UUID}.next)})
+;ULASH;  same => n,GotoIf($[${LEN(${NEXT})} != 9]?tugadi)
+;ULASH; ; faqat .env dagi bosh operator raqami (bot boshqa raqam yozsa ham ulanmaydi)
+;ULASH;  same => n,GotoIf($["${NEXT}" != "{{BOSH_OPERATOR_RAQAM}}"]?tugadi)
+;ULASH;  same => n,Set(CALLERID(num)={{CALLERID_NUM}})
+;ULASH;  same => n,Dial(PJSIP/${NEXT}@{{ENDPOINT}},{{OPERATOR_JIRINGLASH_S}})
+;ULASH;  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?tugadi)
+;ULASH; ; javob bo'lmadi: "bosh operatorimiz siz bilan bog'lanadi" (murojaat va guruh xabari allaqachon bor). Fayl
+;ULASH; ; yo'q bo'lsa — jim
+;ULASH;  same => n,Playback(biolife/operator_band)
+;ULASH;  same => n(tugadi),Hangup()
+; Chegara to'lgan: bot ulanmaydi (AudioSocket yo'q, Dial yo'q, yozuv yo'q). Kanal guruhdan chiqariladi (ibora paytida
+; joy egallamasin). Raqam {{CALLS_DIR}}/band-<UNIQUEID> fayliga: "band|<raqam>||<unix vaqt>" (biolife-tozalash 60
+; daqiqadan eski fayllarni o'chiradi). Ibora "Hozir barcha operatorlarimiz band, birozdan keyin qayta qo'ng'iroq
+; qiling": Asterisk sounds/biolife/band.* (masalan band.sln24 — 24 kHz PCM, ORNATISH.md 8-bo'lim); fayl bo'lmasa —
+; band signali. CALL_UUID qo'yilmaydi: h extension .cause fayl yozmaydi.
+exten => band,1,Set(GROUP(biolife)=)
+ same => n,Set(GROUP(biolife_kir)=)
+ same => n,Set(FILE({{CALLS_DIR}}/band-${UNIQUEID})=band|${FILTER(0-9+,${CALLERID(num)})}||${EPOCH})
+ same => n,Answer()
+ same => n,Playback(biolife/band)
+ same => n,ExecIf($["${PLAYBACKSTATUS}" != "SUCCESS"]?Busy(3))
+ same => n,Hangup()
+; Mijoz go'shakni qo'yganda Asterisk AudioSocket'ga 0x00 yubormaydi, faqat TCP'ni yopadi. Bot sababni shu fayldan
+; o'qiydi (audiosocket.pop_hangup_cause): "", 0, 16 = oddiy yakun; boshqasi = liniya yoki provayder uzdi.
+exten => h,1,ExecIf($["${CALL_UUID}" != ""]?Set(FILE({{CALLS_DIR}}/${CALL_UUID}.cause)=${HANGUPCAUSE}))
+
+; biolife-dialer (sun_dialer.py) call-file'i: mijoz ko'targach shu yerga keladi (faqat Extension s). SUN_PHONE,
+; SUN_LEAD, SUN_JOB — call-file Setvar: FILTER bilan (fayl injection bo'lmasin). Raqam Asterisk logiga yozilmaydi.
+; Kanal allaqachon javob bergan (Answer kerak emas). Chegara tekshirilmaydi (mijoz ko'targan — uzilmaydi), lekin
+; guruhda sanaladi: kiruvchilar uchun joy kamayadi.
+[biolife-chiquvchi]
+exten => s,1,NoOp(BIOLIFE chiquvchi: ish ${FILTER(0-9a-f,${SUN_JOB})})
+ same => n,Set(GROUP(biolife)=qongiroq)
+ same => n,Set(CALL_UUID=${SHELL(cat /proc/sys/kernel/random/uuid | tr -d '\n')})
+ same => n,Set(FILE({{CALLS_DIR}}/${CALL_UUID})=out|${FILTER(0-9,${SUN_PHONE})}|${FILTER(0-9,${SUN_LEAD})}|${FILTER(0-9a-f,${SUN_JOB})})
+ same => n,MixMonitor({{YOZUV_DIR}}/${CALL_UUID}.wav)
+;ODDIY;  same => n,AudioSocket(${CALL_UUID},127.0.0.1:{{BRIDGE_PORT}})
+;ODDIY;  same => n,Hangup()
+;ULASH;  same => n,TryExec(AudioSocket(${CALL_UUID},127.0.0.1:{{BRIDGE_PORT}}))
+;ULASH;  same => n,GotoIf($[${REGEX("^[0-9a-f-]{36}$" ${CALL_UUID})}]?:tugadi)
+;ULASH;  same => n,GotoIf($[${STAT(e,{{CALLS_DIR}}/${CALL_UUID}.next)}]?:tugadi)
+;ULASH;  same => n,Set(NEXT=${FILTER(0-9,${FILE({{CALLS_DIR}}/${CALL_UUID}.next,0,32)})})
+;ULASH;  same => n,Set(BIOLIFE_RM=${SHELL(rm -f {{CALLS_DIR}}/${CALL_UUID}.next)})
+;ULASH;  same => n,GotoIf($[${LEN(${NEXT})} != 9]?tugadi)
+;ULASH;  same => n,GotoIf($["${NEXT}" != "{{BOSH_OPERATOR_RAQAM}}"]?tugadi)
+;ULASH;  same => n,Set(CALLERID(num)={{CALLERID_NUM}})
+;ULASH;  same => n,Dial(PJSIP/${NEXT}@{{ENDPOINT}},{{OPERATOR_JIRINGLASH_S}})
+;ULASH;  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?tugadi)
+;ULASH;  same => n,Playback(biolife/operator_band)
+;ULASH;  same => n(tugadi),Hangup()
+exten => h,1,ExecIf($["${CALL_UUID}" != ""]?Set(FILE({{CALLS_DIR}}/${CALL_UUID}.cause)=${HANGUPCAUSE}))

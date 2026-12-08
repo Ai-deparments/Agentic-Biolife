@@ -1,56 +1,74 @@
 """
-KUMUSH NUR dashboard: FastAPI ilovasi (sahifalar o'zbekcha, oddiy HTML, tashqi CDN yo'q).
+Biolife dashboard: FastAPI ilovasi (sahifalar o'zbekcha, oddiy HTML, tashqi CDN yo'q).
 
-Sahifalar: kirish, bosh sahifa, qo'ng'iroqlar, murojaatlar (shikoyat, qaytarish, b2b, savol, rop, hr), mijozlar,
-mahsulotlar, tarkib tasdiqlash, sinxron holati. Hammasi kirishni talab qiladi (/login, /static, /healthz dan
-tashqari); har POST — CSRF token bilan; chiqish Jinja autoescape bilan; javoblar keshlanmaydi (Cache-Control
-no-store): telefon raqamlari brauzer keshida qolmaydi.
+Sahifalar: kirish, bosh sahifa, buyurtmalar (+CSV), qo'ng'iroqlar (+yozuv), murojaatlar, lidlar (chiquvchi navbat),
+mijozlar. Hammasi kirishni talab qiladi (/login, /static, /healthz va token bilan /api/lid dan tashqari); har POST —
+CSRF token bilan; chiqish Jinja autoescape bilan; javoblar keshlanmaydi (Cache-Control no-store): telefon raqamlari
+brauzer keshida qolmaydi.
 
     from dashboard.app import create_app, Sozlama
     app = create_app()                       # .env (sunop.config) dan
 """
 
+import csv
+import hmac
+import io
+import json
 import logging
 import os
 import re
 import secrets
+import sqlite3
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated
 from urllib.parse import urlencode
 
-from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from sunop import buyurtma as sunop_buyurtma
+from sunop import jurnal as sunop_jurnal
+from sunop.text_utils import local9, phone_pretty
+
 from . import auth
-from .data import (HOLATLAR, OTISHLAR, QONGIROQ_HOLATLARI, TASHKENT_TZ, TILLAR, TURLAR, Jurnal, Katalog, KatalogBaza,
-                   MavjudEmas, Murojaatlar, bugun, hozir, iso, mazmun_qatorlari, qiymat_matni, raqamlar, sana)
+from .data import (BUYURTMA_HOLATLARI, HOLATLAR, LID_HOLATLARI, OTISHLAR, QONGIROQ_HOLATLARI, TASHKENT_TZ, TILLAR,
+                   TURLAR, Buyurtmalar, Jurnal, Lidlar, MavjudEmas, Murojaatlar, bugun, hozir, iso,
+                   mazmun_qatorlari, qiymat_matni, raqamlar, sana, yozuv_yol)
 
 log = logging.getLogger("dashboard")
 kirish_log = logging.getLogger("dashboard.kirish")
 
 PAPKA = os.path.dirname(os.path.abspath(__file__))
-COOKIE = "kn_sessiya"
-LOGIN_COOKIE = "kn_kirish"                 # login formasi CSRF'i (sessiyadan oldin, double-submit)
+COOKIE = "bl_sessiya"
+LOGIN_COOKIE = "bl_kirish"                 # login formasi CSRF'i (sessiyadan oldin, double-submit)
 SAHIFA = 50
 
-MENYU = (("/", "Bosh sahifa"), ("/qongiroqlar", "Qo'ng'iroqlar"), ("/murojaatlar", "Murojaatlar"),
-         ("/mijozlar", "Mijozlar"), ("/mahsulotlar", "Mahsulotlar"), ("/tarkib", "Tarkib tasdiqlash"),
-         ("/sinxron", "Sinxron holati"))
-TUR_NOMI = {"shikoyat": "Shikoyat", "qaytarish": "Qaytarish", "b2b": "B2B (perechisleniye)", "savol": "Savol",
-            "rop": "ROP", "hr": "HR"}
+MENYU = (("/buyurtmalar", "Buyurtmalar"), ("/", "Bosh sahifa"), ("/qongiroqlar", "Qo'ng'iroqlar"),
+         ("/murojaatlar", "Murojaatlar"), ("/lidlar", "Lidlar"), ("/kampaniya", "Kampaniyalar"),
+         ("/mijozlar", "Mijozlar"))
+TUR_NOMI = {"shikoyat": "Shikoyat", "savol": "Savol (javob kerak)", "qayta_qongiroq": "Qayta qo'ng'iroq",
+            "qaytarish": "Qaytarish", "operator": "Bosh operator"}
 HOLAT_NOMI = {"yangi": "Yangi", "jarayonda": "Jarayonda", "hal_qilindi": "Hal qilindi", "yopildi": "Yopildi",
               "ochiq": "Ochiq (yangi + jarayonda)"}
+BUYURTMA_HOLAT_NOMI = {"yangi": "Yangi", "tasdiqlandi": "Tasdiqlandi", "yetkazildi": "Yetkazildi",
+                       "bekor": "Bekor qilindi"}
+LID_HOLAT_NOMI = {"navbatda": "Navbatda", "qayta": "Qayta urinish", "terilmoqda": "Terilmoqda",
+                  "gaplashildi": "Gaplashildi", "javobsiz": "Javobsiz", "xato": "Xato"}
+LID_MANBALAR = ("sayt", "instagram", "telegram", "boshqa")
 QONGIROQ_HOLAT_NOMI = {"tugadi": "Tugadi", "jim": "Jim (mijoz gapirmadi)", "xato": "Xato (tizim)",
                        "jarayonda": "Davom etmoqda"}
 TUGATDI_NOMI = {"mijoz": "mijoz", "bot": "bot (xayrlashdi)", "jim": "jimlik", "uzildi": "aloqa uzildi",
                 "qutqaruv": "qutqaruv (tizim xatosi)"}
 TIL_NOMI = {"uz": "o'zbekcha", "ru": "ruscha", "en": "inglizcha"}
-SOTILISH_NOMI = {"piece": "dona", "pack": "qadoq", "weight": "og'irlik", "meter": "metraj", "unknown": "noma'lum"}
+LID_CSV_MAX = 2000                  # CSV yuklashda eng ko'p qator
+LID_CSV_BAYT = 1_000_000
+LID_API_BAYT = 8_000                # /api/lid so'rov tanasi chegarasi
 
 CSP = ("default-src 'self'; style-src 'self'; img-src 'self' data:; script-src 'none'; object-src 'none'; "
        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
@@ -59,12 +77,12 @@ CSP = ("default-src 'self'; style-src 'self'; img-src 'self' data:; script-src '
 @dataclass
 class Sozlama:
     db_path: str
-    snapshot_path: str
     user: str = ""
     parol_hash: str = ""
     cookie_secure: bool = False
     sessiya_soat: float = 8.0
-    database_url: str = ""          # faqat CatalogDB'ga; sahifa va logga chiqmaydi
+    yozuv_dir: str | None = None    # None — sunop.config.YOZUV_DIR (har so'rovda o'qiladi)
+    lid_token: str | None = None    # None — sunop.config.LID_API_TOKEN (bo'sh bo'lsa /api/lid o'chiq: 404)
 
     @property
     def sozlangan(self) -> bool:
@@ -80,17 +98,13 @@ class Sozlama:
             v = v if isinstance(v, str) and v else os.getenv(nom, default)
             return (v or "").strip().strip('"').strip("'")
 
-        snap = s("KATALOG_SNAPSHOT") or os.path.join(config.DATA_DIR, "katalog.json")
-        if not os.path.isabs(snap):
-            snap = os.path.join(config.BASE_DIR, snap)
         try:
             soat = float(s("DASHBOARD_SESSIYA_SOAT", "8") or 8)
         except ValueError:
             soat = 8.0
-        return cls(db_path=config.DB_PATH, snapshot_path=snap, user=s("DASHBOARD_USER"),
-                   parol_hash=s("DASHBOARD_PAROL_HASH"),
+        return cls(db_path=config.DB_PATH, user=s("DASHBOARD_USER"), parol_hash=s("DASHBOARD_PAROL_HASH"),
                    cookie_secure=s("DASHBOARD_COOKIE_SECURE", "0").lower() in ("1", "true", "yes", "ha"),
-                   sessiya_soat=max(0.25, min(soat, 72.0)), database_url=s("DATABASE_URL"))
+                   sessiya_soat=max(0.25, min(soat, 72.0)))
 
 
 # ── shablon yordamchilari ──
@@ -176,36 +190,56 @@ def _sahifa_raqami(v) -> int:
         return 1
 
 
-def create_app(sozlama: Sozlama | None = None, *, katalog_db=None, katalog_db_avto: bool = True, w1: bool = True,
-               w2: bool = True) -> FastAPI:
-    """sozlama — None bo'lsa .env dan. katalog_db: CatalogDB obyekti yoki KatalogBaza (sinovda soxta);
-    None va katalog_db_avto=True — oxsync.db.CatalogDB (DATABASE_URL) dan, aks holda "mavjud emas"."""
+def _toza(v, n: int = 200) -> str:
+    """Bir qatorli matn: boshqaruv belgilari olib tashlanadi, bo'shliqlar yig'iladi, n belgigacha."""
+    return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(v if v is not None else "")).split())[:n]
+
+
+def _toza_kop(v, n: int = 2000) -> str:
+    """Ko'p qatorli matn (izoh): qator o'tishi saqlanadi, boshqa boshqaruv belgilari olib tashlanadi."""
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(v or "")).replace("\r\n", "\n").strip()[:n]
+
+
+def create_app(sozlama: Sozlama | None = None, *, w1: bool = True) -> FastAPI:
+    """sozlama — None bo'lsa .env dan. w1=False — murojaat holati sunop.murojaat o'rniga o'z SQL'i bilan (zaxira)."""
     s = sozlama or Sozlama.muhitdan()
-    app = FastAPI(title="KUMUSH NUR dashboard", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Biolife dashboard", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.sozlama = s
     app.state.sessiyalar = auth.Sessiyalar(bosh_turish_s=s.sessiya_soat * 3600,
                                            umumiy_s=max(s.sessiya_soat * 3, 24) * 3600)
     app.state.cheklov = auth.KirishCheklov()
+    app.state.api_cheklov = auth.TezlikCheklov(max=30, oyna_s=60)
     jurnal = Jurnal(s.db_path)
     murojaat = Murojaatlar(s.db_path, w1=w1)
-    katalog = Katalog(s.snapshot_path, w2=w2)
-    if isinstance(katalog_db, KatalogBaza):
-        kb = katalog_db
-    elif katalog_db is not None:
-        kb = KatalogBaza(katalog_db)
-    elif katalog_db_avto:
-        kb = KatalogBaza.avto(s.database_url)
-    else:
-        kb = KatalogBaza(sabab="katalog bazasi mavjud emas")
-    app.state.jurnal, app.state.murojaat, app.state.katalog, app.state.katalog_baza = jurnal, murojaat, katalog, kb
+    buyurtma = Buyurtmalar(s.db_path)
+    lidlar = Lidlar(s.db_path)
+    app.state.jurnal, app.state.murojaat, app.state.buyurtma, app.state.lidlar = jurnal, murojaat, buyurtma, lidlar
+
+    def yozuv_papka() -> str:
+        if s.yozuv_dir is not None:
+            return s.yozuv_dir
+        from sunop import config
+        return getattr(config, "YOZUV_DIR", "") or ""
+
+    def lid_token() -> str:
+        if s.lid_token is not None:
+            return s.lid_token
+        from sunop import config
+        return getattr(config, "LID_API_TOKEN", "") or ""
+
+    def dialer_yoqiq() -> bool:
+        from sunop import config
+        return bool(getattr(config, "DIALER_YOQIQ", False))
 
     env = Environment(loader=FileSystemLoader(os.path.join(PAPKA, "templates")), autoescape=True,
                       trim_blocks=True, lstrip_blocks=True)
     env.filters.update(vaqt=f_vaqt, davomiylik=f_davomiylik, pul=f_pul, yosh=f_yosh, tashqi_url=f_tashqi_url,
-                       qiymat=qiymat_matni)
+                       qiymat=qiymat_matni, tel=lambda v: phone_pretty(str(v or "")) or "—")
     env.globals.update(MENYU=MENYU, TURLAR=TURLAR, HOLATLAR=HOLATLAR, TUR_NOMI=TUR_NOMI, HOLAT_NOMI=HOLAT_NOMI,
                        QONGIROQ_HOLAT_NOMI=QONGIROQ_HOLAT_NOMI, TUGATDI_NOMI=TUGATDI_NOMI, TIL_NOMI=TIL_NOMI,
-                       SOTILISH_NOMI=SOTILISH_NOMI, TILLAR=TILLAR, QONGIROQ_HOLATLARI=QONGIROQ_HOLATLARI,
+                       TILLAR=TILLAR, QONGIROQ_HOLATLARI=QONGIROQ_HOLATLARI, BUYURTMA_HOLATLARI=BUYURTMA_HOLATLARI,
+                       BUYURTMA_HOLAT_NOMI=BUYURTMA_HOLAT_NOMI, LID_HOLATLARI=LID_HOLATLARI,
+                       LID_HOLAT_NOMI=LID_HOLAT_NOMI, LID_MANBALAR=LID_MANBALAR,
                        mazmun_qatorlari=mazmun_qatorlari, urlencode=urlencode)
 
     app.mount("/static", StaticFiles(directory=os.path.join(PAPKA, "static")), name="static")
@@ -334,21 +368,105 @@ def create_app(sozlama: Sozlama | None = None, *, katalog_db=None, katalog_db_av
             xato_24 = 0
             ogohlar.append(str(e))
         try:
+            b_bugun, b_sanoq = buyurtma.bugun(kun_bosh), buyurtma.sanoq()
+        except MavjudEmas as e:
+            b_bugun, b_sanoq = {"soni": 0, "summa": 0, "bekor": 0, "kutadi": 0}, {}
+            ogohlar.append(str(e))
+        try:
             m_bugun, m_hafta, m_ochiq = murojaat.hisob(kun_bosh), murojaat.hisob(hafta_bosh), murojaat.ochiq_hisob()
         except MavjudEmas as e:
             m_bugun = m_hafta = m_ochiq = {}
             ogohlar.append(str(e))
-        kat = katalog.holat()
         try:
-            oxirgi_ok, sinxron_sabab = kb.oxirgi_ok(), ""
+            l_sanoq = lidlar.sanoq()
         except MavjudEmas as e:
-            oxirgi_ok, sinxron_sabab = None, str(e)
-        ok_dt = _dt(oxirgi_ok) if oxirgi_ok else None
-        ok_yosh = (hozir() - ok_dt).total_seconds() / 60 if ok_dt else None
+            l_sanoq = {}
+            ogohlar.append(str(e))
         return render(request, "bosh.html", bolim="/", sarlavha="Bosh sahifa", q_bugun=q_bugun, q_hafta=q_hafta,
-                      xato_24=xato_24, m_bugun=m_bugun, m_hafta=m_hafta, m_ochiq=m_ochiq, kat=kat,
-                      oxirgi_ok=oxirgi_ok, ok_yosh=ok_yosh, sinxron_sabab=sinxron_sabab, ogohlar=ogohlar,
-                      bugun=kun_bosh)
+                      xato_24=xato_24, b_bugun=b_bugun, b_sanoq=b_sanoq, m_bugun=m_bugun, m_hafta=m_hafta,
+                      m_ochiq=m_ochiq, l_sanoq=l_sanoq, dialer_yoqiq=dialer_yoqiq(), ogohlar=ogohlar, bugun=kun_bosh)
+
+    # ── buyurtmalar ──
+    def _buyurtma_filtr(holat: str, tel: str, sana_dan: str, sana_gacha: str) -> dict:
+        dan, gacha = sana(sana_dan), sana(sana_gacha)
+        return {"holat": holat if holat in BUYURTMA_HOLATLARI else "", "tel": raqamlar(tel),
+                "sana_dan": dan.isoformat() if dan else "", "sana_gacha": gacha.isoformat() if gacha else ""}
+
+    @app.get("/buyurtmalar")
+    def buyurtmalar(request: Request, holat: str = "", tel: str = "", sana_dan: str = "", sana_gacha: str = "",
+                    sahifa: str = "1"):
+        joriy(request)
+        filtr = _buyurtma_filtr(holat, tel, sana_dan, sana_gacha)
+        n = _sahifa_raqami(sahifa)
+        xabar = ""
+        try:
+            rows, jami, summa = buyurtma.royxat(holat=filtr["holat"], tel=filtr["tel"], dan=sana(sana_dan),
+                                                gacha=sana(sana_gacha), limit=SAHIFA, offset=(n - 1) * SAHIFA)
+            sanoq = buyurtma.sanoq()
+            kutadi = buyurtma.bugun(iso(hozir()))["kutadi"]
+        except MavjudEmas as e:
+            rows, jami, summa, sanoq, kutadi, xabar = [], 0, 0, {}, 0, str(e)
+        return render(request, "buyurtmalar.html", bolim="/buyurtmalar", sarlavha="Buyurtmalar", rows=rows,
+                      jami=jami, summa=summa, sanoq=sanoq, kutadi=kutadi, filtr=filtr, sahifa=n,
+                      sahifalar=max(1, -(-jami // SAHIFA)), qs={k: v for k, v in filtr.items() if v}, xabar=xabar)
+
+    @app.get("/buyurtmalar/eksport.csv")
+    def buyurtma_csv(request: Request, holat: str = "", tel: str = "", sana_dan: str = "", sana_gacha: str = "",
+                     ajratgich: str = "nuqtali_vergul"):
+        joriy(request)
+        filtr = _buyurtma_filtr(holat, tel, sana_dan, sana_gacha)
+        try:
+            matn = buyurtma.csv(holat=filtr["holat"], tel=filtr["tel"], dan=sana(sana_dan), gacha=sana(sana_gacha),
+                                ajratgich="," if ajratgich == "vergul" else ";")
+        except MavjudEmas as e:
+            raise _Xato(503, str(e)) from None
+        nom = f"buyurtmalar_{filtr['holat'] or 'hammasi'}_{bugun().isoformat()}.csv"
+        return Response(matn.encode("utf-8"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{nom}"'})
+
+    def _buyurtma_sahifa(request: Request, bid: int, *, status: int = 200, xabar: str = "", ok: bool = False):
+        try:
+            b = buyurtma.ol(bid)
+        except MavjudEmas as e:
+            raise _Xato(503, str(e)) from None
+        if b is None:
+            raise _Xato(404, "Buyurtma topilmadi.")
+        qong = None
+        if b.get("call_id"):
+            try:
+                qong = jurnal.ol(b["call_id"])
+            except MavjudEmas:
+                qong = None
+        farqli = bool(b.get("phone")) and raqamlar(b["phone"])[-9:] != raqamlar(b.get("telefon"))[-9:]
+        return render(request, "buyurtma.html", status=status, bolim="/buyurtmalar", sarlavha=f"Buyurtma #{bid}",
+                      b=b, qong=qong, farqli=farqli, xabar=xabar, ok=ok)
+
+    @app.get("/buyurtmalar/{bid:int}")
+    def buyurtma_bitta(request: Request, bid: int, ok: str = ""):
+        joriy(request)
+        return _buyurtma_sahifa(request, bid, ok=ok == "1")
+
+    @app.post("/buyurtmalar/{bid:int}/holat")
+    def buyurtma_holat(request: Request, bid: int, holat: Annotated[str, Form()] = "",
+                       izoh: Annotated[str, Form()] = "", csrf: Annotated[str, Form()] = ""):
+        sess = joriy(request)
+        csrf_tekshir(sess, csrf)
+        try:
+            b = buyurtma.ol(bid)
+        except MavjudEmas as e:
+            raise _Xato(503, str(e)) from None
+        if b is None:
+            raise _Xato(404, "Buyurtma topilmadi.")
+        if holat not in BUYURTMA_HOLATLARI:
+            return _buyurtma_sahifa(request, bid, status=400, xabar="Noto'g'ri holat.")
+        if len(izoh or "") > 2000:
+            return _buyurtma_sahifa(request, bid, status=400, xabar="Izoh 2000 belgidan uzun bo'lmasin.")
+        try:
+            sunop_buyurtma.holat_ozgartir(bid, holat, _toza_kop(izoh), path=s.db_path)
+        except sqlite3.Error as e:
+            raise _Xato(503, f"buyurtma yozilmadi ({type(e).__name__})") from None
+        log.info("buyurtma #%s holati: %s -> %s (%s)", bid, b["holat"], holat, sess.user)
+        return RedirectResponse(f"/buyurtmalar/{bid}?ok=1", status_code=303)
 
     # ── qo'ng'iroqlar ──
     @app.get("/qongiroqlar")
@@ -386,10 +504,21 @@ def create_app(sozlama: Sozlama | None = None, *, katalog_db=None, katalog_db_av
             raise _Xato(404, "Qo'ng'iroq topilmadi.")
         try:
             mlar, _, _ = murojaat.royxat(call_id=call_id, limit=100)
+            blar, _, _ = buyurtma.royxat(call_id=call_id, limit=100)
         except MavjudEmas:
-            mlar = []
+            mlar, blar = [], []
+        yozuv = yozuv_yol(yozuv_papka(), call_id) is not None
         return render(request, "qongiroq.html", bolim="/qongiroqlar", sarlavha="Qo'ng'iroq", c=c, mlar=mlar,
-                      tel=raqamlar(c.get("phone")))
+                      blar=blar, yozuv=yozuv, tel=raqamlar(c.get("phone")))
+
+    @app.get("/qongiroqlar/{call_id}/yozuv")
+    def qongiroq_yozuv(request: Request, call_id: str):
+        joriy(request)
+        yol = yozuv_yol(yozuv_papka(), call_id)
+        if yol is None:
+            raise _Xato(404, "Yozuv topilmadi.")
+        return FileResponse(yol, media_type="audio/wav",
+                            headers={"Content-Disposition": f'inline; filename="{call_id}.wav"'})
 
     # ── murojaatlar ──
     @app.get("/murojaatlar")
@@ -465,86 +594,173 @@ def create_app(sozlama: Sozlama | None = None, *, katalog_db=None, katalog_db_av
         joriy(request)
         tel = raqamlar(tel)
         xabar = ""
-        qlar, mlar, royxat = [], [], []
+        qlar, mlar, blar, royxat = [], [], [], []
         try:
             if len(tel) >= 5:
                 qlar, _ = jurnal.royxat(tel=tel, limit=500)
                 mlar, _, _ = murojaat.royxat(tel=tel, limit=500)
+                blar, _, _ = buyurtma.royxat(tel=tel, limit=500)
             else:
                 royxat = jurnal.mijozlar()
         except MavjudEmas as e:
             xabar = str(e)
         return render(request, "mijozlar.html", bolim="/mijozlar", sarlavha="Mijozlar", tel=tel, qlar=qlar,
-                      mlar=mlar, royxat=royxat, xabar=xabar)
+                      mlar=mlar, blar=blar, royxat=royxat, xabar=xabar)
 
-    # ── mahsulotlar ──
-    @app.get("/mahsulotlar")
-    def mahsulotlar(request: Request, q: str = "", filial: str = ""):
+    # ── kampaniyalar: kompaniyalar (Excel ro'yxat) va qaytgan mijozlar bo'yicha natija ──
+    @app.get("/kampaniya")
+    def kampaniya(request: Request):
         joriy(request)
-        q = (q or "").strip()[:200]
-        kat = katalog.holat()
-        joylar = katalog.joylar()
-        kodlar = {str(j.get("code")) for j in joylar}
-        filial = filial if filial in kodlar else ""
-        natija, xabar = [], ""
-        if q and kat.get("mavjud"):
-            try:
-                natija = katalog.qidir(q, filial=filial, limit=20)
-            except MavjudEmas as e:
-                xabar = str(e)
-            except Exception as e:  # noqa: BLE001 — qidiruv xatosi sahifani yiqitmasin
-                log.warning("katalog qidiruvi xatosi: %s", type(e).__name__)
-                xabar = f"qidiruv xatosi ({type(e).__name__})"
-        return render(request, "mahsulotlar.html", bolim="/mahsulotlar", sarlavha="Mahsulotlar", q=q,
-                      filial=filial, joylar=joylar, kat=kat, natija=natija, xabar=xabar)
-
-    # ── tarkib tasdiqlash ──
-    @app.get("/tarkib")
-    def tarkib(request: Request, ok: str = ""):
-        joriy(request)
+        from sunop import ledbot
+        xabar, d = "", {"rows": [], "baza": [], "bugun": {}}
         try:
-            navbat, sabab = kb.navbat("pending"), ""
-        except MavjudEmas as e:
-            navbat, sabab = [], str(e)
-        for n in navbat:
-            pid = n.get("_pid") or ""
-            n["_mahsulot"] = (katalog.ol(pid) or (katalog.ol(f"ox:{pid}") if not pid.startswith("ox:") else None)
-                              ) if pid else None
-        return render(request, "tarkib.html", bolim="/tarkib", sarlavha="Tarkib tasdiqlash", navbat=navbat,
-                      sabab=sabab, ok=ok)
+            d = ledbot.kampaniya_jadvali(s.db_path)
+        except (sqlite3.Error, OSError) as e:
+            xabar = f"ma'lumot o'qilmadi ({type(e).__name__})"
+        return render(request, "kampaniya.html", bolim="/kampaniya", sarlavha="Kampaniyalar", xabar=xabar, **d)
 
-    @app.post("/tarkib/{item_id}/qaror")
-    def tarkib_qaror(request: Request, item_id: str, qaror: Annotated[str, Form()] = "",
-                     izoh: Annotated[str, Form()] = "", mahsulot: Annotated[str, Form()] = "",
-                     csrf: Annotated[str, Form()] = ""):
+    # ── lidlar: chiquvchi qo'ng'iroq navbati ──
+    def lid_qosh(telefon, ism, manba, sorov, izoh, *, manba_standart: str = "boshqa") -> tuple[str, str | None]:
+        """(natija, job_id). natija: 'ok' | 'takror' | 'raqam_notogri'. Raqam 9 xonali mahalliy ko'rinishda
+        saqlanadi (dialer shuni kutadi). add_job takrorni (navbatda bor / 30 kunda gaplashgan) None bilan qaytaradi."""
+        l9 = local9(_toza(telefon, 40))
+        if not l9:
+            return "raqam_notogri", None
+        ism = _toza(ism, 100)
+        manba = _toza(manba, 30).lower()
+        ctx = {"ism": ism.split()[0] if ism else "", "manba": manba if manba in LID_MANBALAR else manba_standart,
+               "sorov": _toza(sorov, 300), "izoh": _toza(izoh, 300), "sana": bugun().isoformat()}
+        try:
+            job_id = sunop_jurnal.add_job(l9, ism, None, ctx, path=s.db_path)
+        except sqlite3.Error as e:
+            raise MavjudEmas(f"lid yozilmadi ({type(e).__name__})") from None
+        return ("ok", job_id) if job_id else ("takror", None)
+
+    def _lidlar_sahifa(request: Request, *, status: int = 200, xabar: str = "", ok: bool = False, holat: str = "",
+                       sahifa: int = 1):
+        holat = holat if holat in LID_HOLATLARI else ""
+        try:
+            rows, jami = lidlar.royxat(holat=holat, limit=SAHIFA, offset=(sahifa - 1) * SAHIFA)
+            sanoq = lidlar.sanoq()
+        except MavjudEmas as e:
+            rows, jami, sanoq, xabar, ok = [], 0, {}, str(e), False
+        return render(request, "lidlar.html", status=status, bolim="/lidlar", sarlavha="Lidlar", rows=rows,
+                      jami=jami, sanoq=sanoq, holat=holat, sahifa=sahifa, sahifalar=max(1, -(-jami // SAHIFA)),
+                      qs={"holat": holat} if holat else {}, xabar=xabar, ok=ok, dialer_yoqiq=dialer_yoqiq(),
+                      lid_max=LID_CSV_MAX)
+
+    @app.get("/lidlar")
+    def lidlar_royxat(request: Request, holat: str = "", sahifa: str = "1"):
+        joriy(request)
+        return _lidlar_sahifa(request, holat=holat, sahifa=_sahifa_raqami(sahifa))
+
+    @app.post("/lidlar")
+    def lidlar_qosh(request: Request, telefon: Annotated[str, Form()] = "", ism: Annotated[str, Form()] = "",
+                    manba: Annotated[str, Form()] = "", sorov: Annotated[str, Form()] = "",
+                    izoh: Annotated[str, Form()] = "", csrf: Annotated[str, Form()] = ""):
         sess = joriy(request)
         csrf_tekshir(sess, csrf)
-        mahsulot = (mahsulot or "").strip()
-        if qaror not in ("tasdiq", "rad") or not re.fullmatch(r"[\w\-:.]{1,80}", item_id) or (
-                mahsulot and not re.fullmatch(r"[\w\-:.]{1,64}", mahsulot)):
-            raise _Xato(400, "Noto'g'ri so'rov.")
         try:
-            kb.qaror(item_id, qaror == "tasdiq", sess.user, (izoh or "").strip()[:500], mahsulot=mahsulot)
-        except LookupError as e:
-            raise _Xato(404, str(e)) from None
+            natija, job_id = lid_qosh(telefon, ism, manba, sorov, izoh)
         except MavjudEmas as e:
-            raise _Xato(503, str(e)) from None
-        return RedirectResponse(f"/tarkib?ok={qaror}", status_code=303)
+            return _lidlar_sahifa(request, status=503, xabar=str(e))
+        if natija == "raqam_notogri":
+            return _lidlar_sahifa(request, status=400, xabar="Telefon raqami noto'g'ri. Masalan: 90 123 45 67 yoki "
+                                                              "+998 90 123 45 67.")
+        if natija == "takror":
+            return _lidlar_sahifa(request, xabar="Bu raqam qo'shilmadi: u navbatda allaqachon bor yoki oxirgi 30 "
+                                                 "kunda o'zi qo'ng'iroq qilib gaplashgan.")
+        log.info("lid qo'shildi (dashboard, %s) job=%s", sess.user, job_id)
+        return _lidlar_sahifa(request, ok=True, xabar="Lid navbatga qo'shildi.")
 
-    # ── sinxron holati ──
-    @app.get("/sinxron")
-    def sinxron(request: Request):
-        joriy(request)
+    def _lid_csv_oqi(raw: bytes) -> dict:
+        matn = raw.decode("utf-8-sig")
+        birinchi = matn.split("\n", 1)[0]
+        ajr = ";" if birinchi.count(";") > birinchi.count(",") else ("\t" if "\t" in birinchi else ",")
+        rd = csv.reader(io.StringIO(matn), delimiter=ajr)
+        sarlavha = next(rd, None)
+        if not sarlavha:
+            raise ValueError("fayl bo'sh")
+        ust = {(h or "").strip().lower(): i for i, h in enumerate(sarlavha)}
+
+        def ol(qator, *nomlar):
+            for nom in nomlar:
+                i = ust.get(nom)
+                if i is not None and i < len(qator):
+                    return qator[i]
+            return ""
+        if not any(k in ust for k in ("telefon", "phone", "tel")):
+            raise ValueError("'telefon' (yoki 'phone') ustuni topilmadi — birinchi qatorda ustun nomlari bo'lsin")
+        natija = {"qoshildi": 0, "takror": 0, "notogri": 0, "otkazildi": 0}
+        for i, q in enumerate(rd):
+            if not any((x or "").strip() for x in q):
+                continue
+            if i >= LID_CSV_MAX:
+                natija["otkazildi"] += 1
+                continue
+            r, _ = lid_qosh(ol(q, "telefon", "phone", "tel"), ol(q, "ism", "name"), ol(q, "manba"),
+                            ol(q, "sorov"), ol(q, "izoh"))
+            natija[{"ok": "qoshildi", "takror": "takror", "raqam_notogri": "notogri"}[r]] += 1
+        return natija
+
+    @app.post("/lidlar/csv")
+    def lidlar_csv(request: Request, fayl: Annotated[UploadFile | None, File()] = None,
+                   csrf: Annotated[str, Form()] = ""):
+        sess = joriy(request)
+        csrf_tekshir(sess, csrf)
+        if fayl is None or not fayl.filename:
+            return _lidlar_sahifa(request, status=400, xabar="CSV fayl tanlanmadi.")
+        raw = fayl.file.read(LID_CSV_BAYT + 1)
+        if len(raw) > LID_CSV_BAYT:
+            return _lidlar_sahifa(request, status=413, xabar="Fayl juda katta (1 MB gacha).")
         try:
-            rows, holat, sabab = kb.sinxronlar(50), kb.holat(), ""
+            n = _lid_csv_oqi(raw)
+        except UnicodeDecodeError:
+            return _lidlar_sahifa(request, status=400, xabar="Fayl UTF-8 kodlashda bo'lishi kerak.")
+        except ValueError as e:
+            return _lidlar_sahifa(request, status=400, xabar=f"CSV o'qilmadi: {e}")
         except MavjudEmas as e:
-            rows, holat, sabab = [], None, str(e)
-        oxirgi_ok = (holat or {}).get("last_ok") if holat is not None else next(
-            (r.get("finished_at") or r.get("started_at") for r in rows if r.get("ok")), None)
-        ok_dt = _dt(oxirgi_ok) if oxirgi_ok else None
-        ok_yosh = (hozir() - ok_dt).total_seconds() / 60 if ok_dt else None
-        xatolar = [r for r in rows if r.get("ok") is False or (r.get("ok") is None and r.get("finished_at"))]
-        return render(request, "sinxron.html", bolim="/sinxron", sarlavha="Sinxron holati", rows=rows, sabab=sabab,
-                      holat=holat or {}, oxirgi_ok=oxirgi_ok, ok_yosh=ok_yosh, xatolar=xatolar, kat=katalog.holat())
+            return _lidlar_sahifa(request, status=503, xabar=str(e))
+        log.info("lid CSV (%s): qo'shildi %s, takror %s, noto'g'ri %s, o'tkazildi %s", sess.user, n["qoshildi"],
+                 n["takror"], n["notogri"], n["otkazildi"])
+        xabar = (f"Qo'shildi: {n['qoshildi']}, takror: {n['takror']}, noto'g'ri raqam: {n['notogri']}"
+                 + (f", {LID_CSV_MAX} qatordan keyingilari o'tkazib yuborildi: {n['otkazildi']}"
+                    if n["otkazildi"] else "") + ".")
+        return _lidlar_sahifa(request, ok=bool(n["qoshildi"]), xabar=xabar)
+
+    # ── ochiq API: sayt formasi / Instagram integratsiyasi (sessiyasiz, X-Lid-Token bilan) ──
+    @app.post("/api/lid")
+    async def api_lid(request: Request):
+        token = lid_token()
+        if not token:                                        # sozlanmagan — endpoint yo'qdek
+            return JSONResponse({"ok": False, "sabab": "topilmadi"}, status_code=404)
+        if not app.state.api_cheklov.ruxsat(ip_of(request)):
+            return JSONResponse({"ok": False, "sabab": "kop_sorov"}, status_code=429, headers={"Retry-After": "60"})
+        if not hmac.compare_digest((request.headers.get("x-lid-token") or "").encode("utf-8"),
+                                   token.encode("utf-8")):
+            log.warning("api/lid: token noto'g'ri ip=%s", ip_of(request))
+            return JSONResponse({"ok": False, "sabab": "token_notogri"}, status_code=401)
+        try:
+            if int(request.headers.get("content-length") or 0) > LID_API_BAYT:
+                return JSONResponse({"ok": False, "sabab": "katta_sorov"}, status_code=413)
+            raw = await request.body()
+            body = json.loads(raw.decode("utf-8")) if 0 < len(raw) <= LID_API_BAYT else None
+        except (ValueError, UnicodeDecodeError):
+            body = None
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "sabab": "json_notogri"}, status_code=400)
+        try:
+            natija, job_id = await run_in_threadpool(
+                lid_qosh, body.get("telefon"), body.get("ism"), body.get("manba"), body.get("sorov"),
+                body.get("izoh"), manba_standart="boshqa" if body.get("manba") else "sayt")
+        except MavjudEmas as e:
+            log.warning("api/lid: %s", e)
+            return JSONResponse({"ok": False, "sabab": "xizmat_xatosi"}, status_code=503)
+        if natija == "raqam_notogri":
+            return JSONResponse({"ok": False, "sabab": "raqam_notogri"}, status_code=422)
+        if natija == "takror":
+            return JSONResponse({"ok": False, "sabab": "takror"})
+        log.info("lid qo'shildi (api) job=%s", job_id)
+        return JSONResponse({"ok": True, "job_id": job_id})
 
     return app

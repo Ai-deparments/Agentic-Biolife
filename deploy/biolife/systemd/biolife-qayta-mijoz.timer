@@ -1,0 +1,10 @@
+[Unit]
+Description=BIOLIFE: qaytgan mijozlar ro'yxati har kuni 07:30 (Toshkent) — dialer 08:00 dan qo'ng'iroq qiladi
+
+[Timer]
+OnCalendar=*-*-* 07:30:00 Asia/Tashkent
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

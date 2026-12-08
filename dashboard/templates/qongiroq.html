@@ -20,10 +20,23 @@
   <tr><th>Ko'rsatkichlar</th><td class="xira">bo'lishlar {{ m.get("barge_ins", 0) }}, hold {{ m.get("holds", 0) }}, guard {{ m.get("guard_drops", 0) }}, til almashishi {{ m.get("lang_switches", 0) }}{% if m.get("rescued") %}, <b>QUTQARUV</b>{% endif %}{% if m.get("last_error") %}, oxirgi xato: {{ m.get("last_error") }}{% endif %}</td></tr>
   {% endif %}
   {% if c.analysis and c.analysis.get("ai") %}
-  <tr><th>Xulosa (AI)</th><td>{{ c.analysis.ai.get("xulosa") | qiymat }}</td></tr>
+  {% set ai = c.analysis.ai %}
+  <tr><th>Xulosa (AI)</th><td>{{ ai.get("xulosa") | qiymat }}</td></tr>
+  {% for k, nom in (("mavzu", "Mavzu"), ("natija", "Natija"), ("keyingi_qadam", "Keyingi qadam"), ("etiroz", "E'tiroz"),
+                    ("kayfiyat", "Kayfiyat"), ("javobsiz_savollar", "Javobsiz savollar"), ("bot_xatolari", "Bot xatolari")) %}
+  {% if ai.get(k) %}<tr><th>{{ nom }}</th><td>{{ ai.get(k) | qiymat }}</td></tr>{% endif %}
+  {% endfor %}
   {% endif %}
 </table>
 </div>
+
+{% if yozuv %}
+<h2>Yozuv</h2>
+<audio controls preload="none" src="/qongiroqlar/{{ c.id }}/yozuv"></audio>
+{% endif %}
+
+<h2>Buyurtmalar</h2>
+{{ mk.buyurtma_jadvali(blar) }}
 
 <h2>Murojaatlar</h2>
 {{ mk.murojaat_jadvali(mlar) }}

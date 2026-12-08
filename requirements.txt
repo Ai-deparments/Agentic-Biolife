@@ -5,12 +5,10 @@ soxr==1.0.0
 aiortc>=1.9
 aiohttp>=3.9
 httpx[http2]>=0.27
+openpyxl==3.1.5          # BIOLIFE: kompaniyalar boti Excel (.xlsx) ro'yxatlarni o'qiydi
 
-# ===== KUMUSH NUR qo'shimchalari (2026-10-16 da o'rnatilgan aniq versiyalar) =====
-rapidfuzz==3.14.6        # katalog qidiruvi
-openpyxl==3.1.5          # OX Excel import
+# ===== Dashboard (Kumush Nur'dan; 2026-10-16 da o'rnatilgan aniq versiyalar) =====
 fastapi==0.143.2         # dashboard
 uvicorn==0.54.0          # dashboard server
 jinja2==3.1.6            # dashboard shablonlari
 python-multipart==0.0.32 # dashboard formalari
-psycopg[binary]==3.3.6   # PostgreSQL (sync_ox, specs, dashboard; botning o'zi emas)

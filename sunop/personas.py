@@ -1,14 +1,14 @@
 """
 Operator(lar): ism, ovoz, jins. Bir nechta bo'lsa — og'irlik bo'yicha silliq navbat (Adamari personas.py).
-PERSONAS="Gulnoza:Kore:ayol"  PERSONA_WEIGHTS="1"   (KUMUSH: bitta ayol operator; ism — OPERATOR_ISMI)
+PERSONAS="Madina:Kore:ayol"  PERSONA_WEIGHTS="1"   (BIOLIFE: bitta ayol operator Madina; ism — OPERATOR_ISMI)
 
-KUMUSH: ROP — savdo bo'limi rahbari (AI agent, QURILISH_REJASI §5): operator rop_ulash chaqirganda shu qo'ng'iroqning
-o'zida persona almashadi (vl_call). Ovozi VL_TTS_VOICE_ROP (standart Lola), ismi ROP_ISMI (bo'sh — faqat lavozim).
+Biolife'da ROP (AI rahbar) personasi YO'Q: eskalatsiya — odam (bosh operator), tools.operator_ulash. Dvigateldagi
+KUMUSH ROP ilgaklari `personas.ROP` ni getattr bilan o'qiydi — nom yo'qligi uchun ishlamaydi.
 """
 
 from dataclasses import dataclass
 
-from .config import PERSONA_WEIGHTS, PERSONAS, ROP_ISMI, ROP_JINS, VL_TTS_VOICE_ROP
+from .config import PERSONA_WEIGHTS, PERSONAS
 
 
 @dataclass(frozen=True)
@@ -25,7 +25,7 @@ def parse(spec: str = PERSONAS, weights: str = PERSONA_WEIGHTS) -> list[tuple[Pe
         out.append(Persona(parts[0], parts[1] if len(parts) > 1 and parts[1] else "Kore",
                            parts[2] if len(parts) > 2 and parts[2] else "ayol"))
     if not out:
-        out = [Persona("Gulnoza", "Kore", "ayol")]
+        out = [Persona("Madina", "Kore", "ayol")]
     ws = [x.strip() for x in weights.split(",")] if weights.strip() else []
     return [(p, max(0, int(ws[i])) if i < len(ws) and ws[i].isdigit() else 1) for i, p in enumerate(out)]
 
@@ -46,9 +46,6 @@ class Rotator:
 
 ALL = [p for p, _ in parse()]
 _rotator = Rotator(parse())
-
-# KUMUSH: ROP personasi (ism bo'sh bo'lishi mumkin — prompt va salom lavozim bilan tanishtiradi)
-ROP = Persona(ROP_ISMI, VL_TTS_VOICE_ROP, "erkak" if ROP_JINS == "erkak" else "ayol")
 
 
 def next_persona() -> Persona:

@@ -1,0 +1,53 @@
+[Unit]
+Description=BIOLIFE dashboard (buyurtmalar, murojaatlar, qo'ng'iroqlar + yozuv, lidlar), faqat 127.0.0.1:8096 (SSH tunnel yoki nginx)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=biolife
+Group=biolife
+UMask=0027
+WorkingDirectory=/opt/biolife
+ExecStart=/opt/biolife/venv/bin/python dashboard_run.py
+Environment=PYTHONUNBUFFERED=1
+# .env da boshqacha yozilgan bo'lsa ham faqat lokal (tashqariga faqat nginx+TLS orqali — ORNATISH.md)
+Environment=DASHBOARD_HOST=127.0.0.1
+Environment=PYTHONDONTWRITEBYTECODE=1
+LogNamespace=biolife
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+# qo'ng'iroqlar (operator) ustun: dashboard kam CPU/xotira oladi va OOM'da birinchi o'ladi
+CPUWeight=50
+MemoryMax=512M
+OOMScoreAdjust=300
+# ── Izolyatsiya: yozuvlar faqat O'QILADI. /var/spool/asterisk o'rniga bo'sh tmpfs, ichiga faqat Biolife yozuvlari
+#    papkasi (outgoing spool, Sun/Kumush va voicemail ko'rinmaydi). Haqiqiy huquq: asterisk:biolife 2750 ──
+TemporaryFileSystem=/var/spool/asterisk:ro
+BindReadOnlyPaths=-/var/spool/asterisk/monitor/biolife
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/biolife/data
+ReadOnlyPaths=/opt/biolife
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/opt/kumushnur -/etc/kumushnur -/etc/asterisk -/var/lib/asterisk/calls_sun -/var/lib/asterisk/calls -/var/lib/asterisk/calls_kumush -/var/lib/asterisk/calls_biolife -/var/log/asterisk -/var/backups
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

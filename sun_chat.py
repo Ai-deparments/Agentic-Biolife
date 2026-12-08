@@ -1,16 +1,14 @@
 """
-Telefonsiz sinov: bot bilan MATN orqali gaplashish — xuddi shu prompt, skript va tool'lar (KUMUSH: mahsulot_qidir,
-mahsulot_tarkibi, qaytarish_tekshir, murojaat_saqla, b2b_sorov, rop_ulash). SIP liniya hali yo'q paytda skriptni,
-katalog javoblarini va murojaatlarni (dashboard) tekshirish uchun. Katalog — KATALOG_SNAPSHOT (data/katalog.json;
-lokal sinov uchun: python tools_dev/katalog_bench.py --n 5000 --yoz data/katalog.json). rop_ulash'dan keyin
-suhbatni ROP (savdo bo'limi rahbari) davom ettiradi — telefondagidek.
+Telefonsiz sinov: bot (Madina) bilan MATN orqali gaplashish — xuddi shu prompt, skript va tool'lar (BIOLIFE: hisobla,
+buyurtma_saqla, murojaat_saqla, operator_ulash). SIP liniya hali yo'q paytda narx, aksiya, buyurtma oqimi (o'qib
+berish, tasdiq) va murojaatlarni (dashboard) tekshirish uchun. Narxlar — kompaniya/mahsulotlar.json.
 
-    python sun_chat.py                    # kiruvchi qo'ng'iroq kabi (Kumush: faqat kiruvchi)
-    python sun_chat.py --raqam 901234567  # mijoz raqami (murojaatlar shu raqam bilan yoziladi)
+    python sun_chat.py                    # kiruvchi qo'ng'iroq kabi
+    python sun_chat.py --raqam 901234567  # mijoz raqami (buyurtma va murojaatlar shu raqam bilan yoziladi)
 
-Chiqish: "/tugat" (yoki Ctrl+C) — keyin AI tahlil. Murojaatlar data/kumush.db ga yoziladi (dashboard'da ko'rinadi);
-B2B_TG_TOKEN sozlangan bo'lsa perechisleniye so'rovi menejerga Telegram'da ketadi (haqiqiy xabar!).
-Odoo (Sun'dan) Kumush'da o'chiq — sozlanmagan bo'lsa natija Odoo'ga yozilmaydi.
+Chiqish: "/tugat" (yoki Ctrl+C) — keyin AI tahlil. Buyurtma va murojaatlar data/biolife.db ga yoziladi (dashboard'da
+ko'rinadi); GURUH_TG_TOKEN sozlangan bo'lsa ular kompaniya Telegram guruhiga HAQIQATAN ketadi — lokal sinovda bo'sh
+qoldiring. Odoo (Sun'dan) Biolife'da o'chiq.
 Suhbat sinov_natijalari/ papkasiga .md bo'lib saqlanadi (Claude o'qishi uchun).
 """
 
@@ -92,7 +90,7 @@ def _main():
 
     rec = s.record()
     print("\n  Qo'ng'iroq xulosasi:", json.dumps(s.ctx.lead, ensure_ascii=False))
-    for turi, m in (getattr(s.ctx, "murojaatlar", None) or {}).items():         # KUMUSH: dashboard'dagi yozuvlar
+    for turi, m in (getattr(s.ctx, "murojaatlar", None) or {}).items():         # dashboard'dagi yozuvlar
         print(f"  📝 murojaat #{m.get('id')} ({turi}): {json.dumps(m.get('mazmun'), ensure_ascii=False)[:300]}")
     try:
         analysis = s.analyze() if voicelab else matn.tahlil_qil(client, rec)

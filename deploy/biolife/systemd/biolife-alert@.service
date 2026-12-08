@@ -1,0 +1,23 @@
+[Unit]
+Description=BIOLIFE: %i xato bilan tugadi -> Telegram ogohlantirish
+# OnFailure= bu yerda YO'Q: o'zi xato bersa halqa bo'lmasin
+
+[Service]
+Type=oneshot
+User=biolife
+Group=biolife
+UMask=0027
+WorkingDirectory=/opt/biolife
+ExecStart=/opt/biolife/venv/bin/python /opt/biolife/deploy/biolife/biolife_alert.py %i
+Environment=PYTHONUNBUFFERED=1
+TimeoutStartSec=60
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/biolife/data
+ReadOnlyPaths=/opt/biolife
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/opt/kumushnur -/etc/kumushnur -/etc/asterisk -/var/lib/asterisk/calls_sun -/var/lib/asterisk/calls -/var/lib/asterisk/calls_kumush -/var/lib/asterisk -/var/spool/asterisk -/var/backups
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

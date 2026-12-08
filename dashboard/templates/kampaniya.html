@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Kampaniyalar</h1>
+{% if xabar %}<p class="ogoh">{{ xabar }}</p>{% endif %}
+{% if bugun %}
+<h2>Bugun ({{ bugun.kun }}) — kompaniyalar</h2>
+<p>Qo'ng'iroq qilindi: <b>{{ bugun.qilindi }}</b> · gaplashdi: <b>{{ bugun.kotardi }}</b> · buyurtma: <b>{{ bugun.buyurtma }}</b>
+  · "keyinroq": <b>{{ bugun.keyinroq }}</b> · javobsiz: <b>{{ bugun.javobsiz }}</b> · navbatda: <b>{{ bugun.qolgan }}</b></p>
+{% endif %}
+<h2>Chiquvchi qo'ng'iroqlar natijasi (hammasi)</h2>
+<div class="jadval-o">
+<table>
+  <thead><tr><th>Manba</th><th>Soha</th><th>Jami</th><th>Gaplashdi</th><th>Javobsiz</th><th>Navbatda</th><th>Buyurtma (sotdi)</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td>{{ r.guruh }}</td><td>{{ r.soha or "—" }}</td><td>{{ r.jami }}</td><td>{{ r.gaplashdi }}</td><td>{{ r.javobsiz }}</td><td>{{ r.navbatda }}</td><td><b>{{ r.buyurtma }}</b></td></tr>
+  {% else %}
+    <tr><td colspan="7" class="bosh">Hali chiquvchi qo'ng'iroq yo'q.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<h2>Kompaniyalar bazasi (Excel ro'yxatlar, @Biolifeled_bot orqali)</h2>
+<div class="jadval-o">
+<table>
+  <thead><tr><th>Soha</th><th>Hali qo'ng'iroq qilinmagan</th><th>Jami</th></tr></thead>
+  <tbody>
+  {% for b in baza %}
+    <tr><td>{{ b.soha }}</td><td>{{ b.yangi }}</td><td>{{ b.jami }}</td></tr>
+  {% else %}
+    <tr><td colspan="3" class="bosh">Baza bo'sh: Excel ro'yxatni @Biolifeled_bot ga yuboring.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

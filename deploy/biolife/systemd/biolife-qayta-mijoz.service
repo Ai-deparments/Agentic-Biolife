@@ -1,0 +1,21 @@
+[Unit]
+Description=BIOLIFE qaytgan mijozlar ro'yxati: Logistika bazasidan (faqat o'qish) data/qayta_mijozlar.csv
+OnFailure=biolife-alert@%n.service
+
+[Service]
+Type=oneshot
+# root: Logistika bazasi /home/claude da (biolife o'qiy olmaydi). Baza mode=ro ochiladi; yoziladigan yagona joy —
+# /opt/biolife/data (CSV biolife:biolife 0600)
+ExecStart=/usr/bin/python3 -I /opt/biolife/deploy/biolife/biolife_qayta_mijoz.py
+Environment=BIOLIFE_APP=/opt/biolife
+Nice=10
+TimeoutStartSec=10min
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/opt/biolife/data
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+InaccessiblePaths=-/opt/sunhightech -/opt/adamari -/opt/kumushnur -/etc/kumushnur -/etc/asterisk -/var/lib/asterisk -/var/spool/asterisk -/var/log/asterisk

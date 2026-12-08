@@ -53,6 +53,15 @@ NUDGE_LIMIT = 1
 # KUMUSH: o'tkazish tool'lari {nom: {til: ibora}} (rop_ulash) — natijasida "handoff" bo'lsa LLM'ning keyingi raundi
 # yo'q: ibora shu turnning oxiri bo'lib aytiladi (keshdan), persona almashishini vl_call bajaradi. Sun'da — bo'sh
 HANDOFF_TOOLS = getattr(_tools, "HANDOFF_TOOLS", {})
+# BIOLIFE: argumentida shaxsiy ma'lumot (manzil, telefon, shikoyat matni) bor tool'lar — journal'ga faqat kalit nomlari
+# yoziladi (to'liq qiymat biolife.db da). Sun/Kumush'da — bo'sh (avvalgidek 160 belgi)
+LOG_YASHIRIN = frozenset(getattr(_tools, "LOG_YASHIRIN", ()))
+
+
+def _args_log(name: str, args: dict) -> str:
+    if name in LOG_YASHIRIN and isinstance(args, dict):
+        return "{" + ", ".join(sorted(str(k) for k in args)) + "}"
+    return json.dumps(args, ensure_ascii=False)[:160]
 
 
 def _handoff_text(calls: list[dict], results: list[dict], lang: str) -> str:
@@ -382,7 +391,7 @@ class VoiceLabLLM:
             self.log(f"🔧 {c['name']}: argumentlar to'liq kelmadi — bajarilmadi")
             return {"role": "tool", "tool_call_id": c["id"], "content": json.dumps(
                 {"error": "arguments_truncated", "hint": "call again with shorter arguments"})}
-        self.log(f"🔧 {c['name']}({json.dumps(c['args'], ensure_ascii=False)[:160]})")
+        self.log(f"🔧 {c['name']}({_args_log(c['name'], c['args'])})")
         try:
             self.ctx.lang = self.lang            # KUMUSH: tool natijasi (narx so'z bilan) suhbat tilida
             result = await handle_tool_call(c["name"], c["args"], self.ctx)
