@@ -327,8 +327,9 @@ def greeting_out(operator: str, customer: str = "", ai_disclose: bool = False) -
     """Chiquvchi OPENER (sotuv skripti, 1-bosqich). Dvigatel ismsiz chaqiradi — keshdan, 0 ms (ism PII)."""
     hello = f"Assalomu alaykum, {customer}!" if customer else "Assalomu alaykum!"
     who = f"{operator}, virtual operatorman" if ai_disclose else f"{operator} bo'laman"
-    return (f"{hello} Men {BRAND_SPOKEN['uz']} kompaniyasidan {who}. {BRAND_SPOKEN['uz']} suviga qiziqish bildirgan "
-            "ekansiz, shu bo'yicha qo'ng'iroq qilyapman. Hozir ikki daqiqa gaplashsak bo'ladimi?")
+    # 2026-11-24: ruxsat savoli o'rniga ehtiyoj savoli (audit: lid o'zi so'rov qoldirgan — darhol ehtiyojga)
+    return (f"{hello} Men {BRAND_SPOKEN['uz']} kompaniyasidan {who}. {BRAND_SPOKEN['uz']} suviga so'rov qoldirgan "
+            "ekansiz, shu bo'yicha qo'ng'iroq qilyapman. Suv uyingiz uchunmi yoki ofisingiz uchunmi?")
 
 
 # BIOLIFE: oldin buyurtma qilgan, keyin to'xtagan mijozga qayta qo'ng'iroq (lid manbasi "qayta")
@@ -349,8 +350,9 @@ KOMPANIYA_MANBA = "kompaniya"
 def greeting_out_kompaniya(operator: str, ai_disclose: bool = False) -> str:
     """Kompaniyaga qo'ng'iroq OPENER'i — ismsiz va kompaniya nomisiz (keshdan)."""
     who = f"{operator}, virtual operatorman" if ai_disclose else f"{operator} bo'laman"
-    return (f"Assalomu alaykum! Men {BRAND_SPOKEN['uz']} kompaniyasidan {who}. Ofisingiz uchun toza ichimlik suvi "
-            "yetkazib berish bo'yicha qo'ng'iroq qilyapman. Ikki daqiqa gaplashsak bo'ladimi?")
+    # 2026-11-24: sabab + qiymat + mas'ul shaxsni so'rash (audit: sovuq qo'ng'iroqda "ular so'radi" taassuroti yo'q)
+    return (f"Assalomu alaykum! Men {BRAND_SPOKEN['uz']} kompaniyasidan {who}. Toshkentdagi ofislarga ichimlik suvini "
+            "bepul yetkazib beramiz, kuryer qavatgacha olib chiqadi. Shu masala bo'yicha kim bilan gaplashsam bo'ladi?")
 
 
 # ── Xayrlashuv (anketadagi matn; aytilgach go'shak qo'yiladi) ──

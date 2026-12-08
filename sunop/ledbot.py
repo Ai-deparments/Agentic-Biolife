@@ -21,9 +21,21 @@ import time
 import urllib.parse
 import urllib.request
 from collections import Counter
+from datetime import datetime
 
-from . import jurnal
+from . import jurnal, osm_lid
 from .business import KOMPANIYA_MANBA, now_tashkent
+from .linko_tekshir import linko_filtr
+
+# 2026-11-24: kunlik OSM lid sikli (osm_lid.py) — OSM_LID=1 bo'lsa: kechqurun soha so'raladi, ro'yxat tayyorlanadi
+LED_SORA_SOAT = os.getenv("LED_SORA_SOAT", "18:00").strip()
+LED_AVTO_SOAT = os.getenv("LED_AVTO_SOAT", "20:00").strip()
+LED_AVTO_KUTISH_DAQ = int(os.getenv("LED_AVTO_KUTISH_DAQ", "60"))
+
+
+def _daq(hm: str) -> int:
+    h, m = (hm or "00:00").split(":")[:2]
+    return int(h) * 60 + int(m)
 from .config import DATA_DIR, LED_HISOBOT_SOAT, LED_KUNLIK, LED_NAVBAT_SOAT, LEDBOT_CHATS, LEDBOT_TOKEN
 
 SCHEMA = """
@@ -56,6 +68,10 @@ HEAD = {   # sarlavha kalit so'zlari (kichik harfda, qism bo'yicha)
 HELP = ("Kompaniyalar bo'yicha qo'ng'iroq boti.\n"
         "• Excel (.xlsx) yoki CSV tashlang: kompaniya nomi, soha, telefon(lar), manzil ustunlari bilan. Soha ustuni "
         "bo'lmasa — fayl izohiga (caption) soha nomini yozing.\n"
+        "• Golden Pages: goldenpages.uz da sohani tanlab «Скачать список» (pullik Excel) — faylni shu yerga tashlang. "
+        "Linko'dagi mavjud mijozlar va takrorlar o'zi chiqariladi.\n"
+        "• OpenStreetMap lidlari (bepul): har kecha 18:00 da soha so'rayman, tanlangan sohadan ro'yxat tayyorlab "
+        "Excel yuboraman, ertalab qo'ng'iroq qilaman. /havza — qolgan lidlar, /lid <soha> — hozir tayyorlash.\n"
         "• /sohalar — bazadagi sohalar va qolgan kompaniyalar\n"
         "• /soha <nom> yoki \"ertaga <nom>\" — ertangi qo'ng'iroqlar sohasi\n"
         "• /hozir [soni] — tanlangan sohadan hozir navbatga qo'yish\n"
@@ -306,6 +322,8 @@ class LedBot:
         self.token, self.path, self.api, self.clock = token, path, api.rstrip("/"), clock
         self.chats = {c.strip() for c in (chats or "").split(",") if c.strip()}
         self.offset = 0
+        self.linko = None                      # None — .env dagi LINKO_TOKEN bilan (linko_filtr o'zi yaratadi)
+        self.osm = os.getenv("OSM_LID", "0").strip() == "1"   # kunlik OSM lid sikli (testlarda o'chiq — tarmoq yo'q)
 
     def call(self, method: str, _timeout: float = 30, **params) -> dict:
         data = urllib.parse.urlencode({k: (json.dumps(v) if isinstance(v, (dict, list)) else v)
@@ -314,15 +332,96 @@ class LedBot:
         with urllib.request.urlopen(req, timeout=_timeout) as r:
             return json.loads(r.read().decode())
 
-    def send(self, chat, text: str, buttons: list[str] | None = None) -> None:
+    def send(self, chat, text: str, buttons: list[str] | None = None, prefix: str = "soha:") -> None:
         params = {"chat_id": chat, "text": text[:3900]}
         if buttons:
-            params["reply_markup"] = {"inline_keyboard": [[{"text": b[:40], "callback_data": f"soha:{b}"[:64]}]
+            params["reply_markup"] = {"inline_keyboard": [[{"text": b[:40], "callback_data": f"{prefix}{b}"[:64]}]
                                                           for b in buttons[:8]]}
         try:
             self.call("sendMessage", **params)
         except Exception as e:  # noqa: BLE001
             log(f"xabar yuborilmadi: {str(e)[:160]}")
+
+    def send_document(self, chat, name: str, data: bytes, caption: str = "") -> None:
+        """Telegram sendDocument (multipart) — Excel ro'yxat."""
+        import uuid
+        b = "biolife" + uuid.uuid4().hex
+        parts = [f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+                 for k, v in (("chat_id", str(chat)), ("caption", caption[:1000]))]
+        parts.append(f'--{b}\r\nContent-Disposition: form-data; name="document"; filename="{name}"\r\nContent-Type: '
+                     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\r\n\r\n'.encode() + data + b"\r\n")
+        parts.append(f"--{b}--\r\n".encode())
+        req = urllib.request.Request(f"{self.api}/bot{self.token}/sendDocument", data=b"".join(parts),
+                                     headers={"Content-Type": f"multipart/form-data; boundary={b}"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                r.read()
+        except Exception as e:  # noqa: BLE001
+            log(f"fayl yuborilmadi: {str(e)[:160]}")
+
+    # ── OSM lid sikli ──
+    def _osm_tugmalar(self) -> list[str]:
+        return [s for s, n in osm_lid.havza(self.path) if n > 0]
+
+    def _tayyorla(self, chats, soha: str, avto: bool = False) -> None:
+        day = self.clock().strftime("%Y-%m-%d")
+        try:
+            r = osm_lid.tayyorla(soha, LED_KUNLIK, self.path, self.linko)
+        except Exception as e:  # noqa: BLE001
+            log(f"lid tayyorlanmadi ({soha}): {e!r}")
+            for c in chats:
+                self.send(c, f"⚠ \"{soha}\" ro'yxatini tayyorlab bo'lmadi: {str(e)[:150]}")
+            return
+        _set("tayyor_kun", day, self.path)
+        if not r["qoshildi"]:
+            for c in chats:
+                self.send(c, f"\"{soha}\" sohasida yangi lid qolmadi (Linko mijozi: {r['linko_mijoz']}, takror: "
+                             f"{r['takror']}). Boshqa sohani tanlang:", self._osm_tugmalar(), prefix="osm:")
+            return
+        _set("ertangi_soha", soha, self.path)
+        linko = (f"Linko'dagi mavjud mijoz (chiqarildi): {r['linko_mijoz']} ta" if r["linko_tekshirildi"]
+                 else "⚠ Linko bilan solishtirib bo'lmadi")
+        txt = (("⏰ Javob bo'lmadi — eng katta sohani o'zim tanladim.\n" if avto else "")
+               + f"✅ Ertaga \"{soha}\" bo'yicha {r['qoshildi']} ta kompaniyaga qo'ng'iroq qilaman.\n"
+               f"{linko}; takror: {r['takror']}.\nRo'yxat ilova qilingan.")
+        xl = osm_lid.excel(r["lidlar"], soha)
+        slug = re.sub(r"[^a-z0-9]+", "_", soha.lower()).strip("_")[:30] or "lidlar"
+        for c in chats:
+            self.send(c, txt)
+            self.send_document(c, f"lidlar_{day}_{slug}.xlsx", xl, f"{soha}: {len(r['lidlar'])} ta. {osm_lid.ATRIBUSIYA}")
+        log(f"lid tayyor: {soha} {r['qoshildi']} ta (Linko {r['linko_mijoz']}, takror {r['takror']})")
+
+    def _osm_tick(self, now, day: str, hm: str) -> None:
+        oxirgi = _get("osm_yangilangan", self.path)
+        if not oxirgi or (now.timestamp() - datetime.fromisoformat(oxirgi).timestamp()) > osm_lid.HAVZA_KUN * 86400:
+            _set("osm_yangilangan", jurnal.now_iso(now), self.path)      # xatoda ham — har tickda qayta urinmasin
+
+            def _yangila():                     # alohida oqim: Overpass sekin bo'lsa ham bot xabarlarga javob beradi
+                try:
+                    osm_lid.yangila(self.path)
+                except Exception as e:  # noqa: BLE001
+                    log(f"OSM havzasi yangilanmadi: {e!r} — 1 soatdan keyin qayta")
+                    qayta = datetime.fromtimestamp(now.timestamp() - osm_lid.HAVZA_KUN * 86400 + 3600, now.tzinfo)
+                    _set("osm_yangilangan", jurnal.now_iso(qayta), self.path)
+            if getattr(self, "_osm_sinxron", False):
+                _yangila()
+            else:
+                import threading
+                threading.Thread(target=_yangila, daemon=True, name="osm-yangila").start()
+        tug = self._osm_tugmalar()
+        if hm >= LED_SORA_SOAT and _get("sora_kun", self.path) != day and tug:   # havza bo'sh — so'ramaydi, kutadi
+            _set("sora_kun", day, self.path)
+            _set("sora_vaqt", hm, self.path)
+            for c in self.chats:
+                self.send(c, f"🌆 Ertaga qaysi sohadagi kompaniyalarga qo'ng'iroq qilay? {LED_AVTO_SOAT} gacha javob "
+                             "bo'lmasa, eng katta sohani o'zim tanlayman.", tug, prefix="osm:")
+        if (_get("sora_kun", self.path) == day and _get("tayyor_kun", self.path) != day
+                and _daq(hm) >= max(_daq(LED_AVTO_SOAT), _daq(_get("sora_vaqt", self.path)) + LED_AVTO_KUTISH_DAQ)):
+            tug = self._osm_tugmalar()
+            if tug:
+                self._tayyorla(self.chats, tug[0], avto=True)
+            else:
+                _set("tayyor_kun", day, self.path)
 
     def _file(self, file_id: str) -> bytes:
         info = self.call("getFile", file_id=file_id)["result"]
@@ -342,6 +441,16 @@ class LedBot:
                 if s:
                     _set("ertangi_soha", s, self.path)
                     self.send(chat, f"✅ Ertaga \"{s}\" sohasi bo'yicha qo'ng'iroq qilaman.")
+            elif chat in self.chats and str(cq.get("data", "")).startswith("osm:"):
+                s = cq["data"][4:]
+                if s in self._osm_tugmalar():
+                    try:
+                        self.call("answerCallbackQuery", callback_query_id=cq["id"], text="Tayyorlanmoqda...")
+                    except Exception:  # noqa: BLE001
+                        pass
+                    self.send(chat, f"🔎 \"{s}\" ro'yxati tayyorlanmoqda (Linko bilan solishtirish bir necha daqiqa)...")
+                    self._tayyorla([chat], s)
+                    return
             try:
                 self.call("answerCallbackQuery", callback_query_id=cq["id"])
             except Exception:  # noqa: BLE001
@@ -375,6 +484,19 @@ class LedBot:
                 self.send(chat, f"✅ Ertaga \"{s}\" sohasi bo'yicha qo'ng'iroq qilaman.")
             else:
                 self.send(chat, "Qaysi soha? Tanlang:", self._soha_buttons())
+        elif low.startswith("/havza"):
+            h = osm_lid.havza(self.path)
+            self.send(chat, ("OpenStreetMap lid havzasi (hali qo'ng'iroq qilinmagan):\n"
+                             + "\n".join(f"• {s}: {n} ta" for s, n in h)) if h else "Havza bo'sh.",
+                      [s for s, _ in h], prefix="osm:")
+        elif low.startswith("/lid"):
+            q = re.sub(r"^/lid\S*\s*", "", text, flags=re.I).strip().lower()
+            mos = [s for s in self._osm_tugmalar() if q and q in s.lower()]
+            if mos:
+                self.send(chat, f"🔎 \"{mos[0]}\" ro'yxati tayyorlanmoqda...")
+                self._tayyorla([chat], mos[0])
+            else:
+                self.send(chat, "Qaysi soha? Tanlang:", self._osm_tugmalar(), prefix="osm:")
         elif low.startswith("/hozir"):
             n = int(re.search(r"\d+", low).group()) if re.search(r"\d+", low) else LED_KUNLIK
             r = navbatga(_get("ertangi_soha", self.path), n, self.path)
@@ -392,13 +514,19 @@ class LedBot:
             data = self._file(doc["file_id"])
             soha = (msg.get("caption") or "").strip() or os.path.splitext(name)[0]
             items = parse_rows(read_file(name, data), soha_default=soha)
+            # 2026-11-24: Linko'dagi mavjud mijozlar (agentlar do'konlari, ofislar) chiqariladi — sovuq qo'ng'iroq yo'q
+            if len(items) > 30:
+                self.send(chat, f"🔎 {len(items)} ta kompaniya Linko'dagi mijozlar bilan solishtirilmoqda...")
+            items, linko_chiq, linko_ok = linko_filtr(items, self.linko)
             r = import_rows(items, name, self.path)
         except Exception as e:  # noqa: BLE001
             log(f"fayl o'qilmadi {name}: {e!r}")
             self.send(chat, f"Faylni o'qib bo'lmadi: {str(e)[:200]}")
             return
         soha_txt = ", ".join(f"{k} ({v})" for k, v in r["sohalar"].items()) or "—"
-        self.send(chat, f"📥 {name}: {r['qoshildi']} ta kompaniya qo'shildi, {r['takror']} ta takror.\n"
+        linko_txt = (f"Linko'da mavjud mijoz (qo'ng'iroq qilinmaydi): {linko_chiq} ta.\n" if linko_ok
+                     else "⚠ Linko bilan solishtirib bo'lmadi — mavjud mijozlar ham ro'yxatda qolishi mumkin.\n")
+        self.send(chat, f"📥 {name}: {r['qoshildi']} ta kompaniya qo'shildi, {r['takror']} ta takror.\n{linko_txt}"
                         f"Sohalar: {soha_txt}\nQachon qo'ng'iroq qilay? /hozir — darhol, yoki ertangi sohani tanlang:",
                   self._soha_buttons())
 
@@ -407,6 +535,11 @@ class LedBot:
         now = self.clock()
         day = now.strftime("%Y-%m-%d")
         hm = now.strftime("%H:%M")
+        if self.osm:
+            try:
+                self._osm_tick(now, day, hm)
+            except Exception as e:  # noqa: BLE001
+                log(f"OSM sikli xatosi: {e!r}")
         if hm >= LED_NAVBAT_SOAT and _get("navbat_kun", self.path) != day:
             _set("navbat_kun", day, self.path)
             soha = _get("ertangi_soha", self.path)

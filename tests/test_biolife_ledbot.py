@@ -137,7 +137,7 @@ def test_dialer_ikkinchi_raqam_va_parallel():
 def test_kompaniya_opener_va_prompt():
     p = personas.ALL[0]
     op = vl_call.opener_text(p, manba="kompaniya")
-    assert op == business.greeting_out_kompaniya(p.name, vl_call.AI_OSHKOR) and "Ofisingiz uchun" in op
+    assert op == business.greeting_out_kompaniya(p.name, vl_call.AI_OSHKOR) and "ofislarga ichimlik suvini" in op
     assert all(x in vl_call.essential_phrases() for x in vl_call.split_like_llm(op))
     pr = prompts.build_prompt(p, "out", "998901234567", {"manba": "kompaniya", "kompaniya": "IT Park",
                                                          "sorov": "IT kompaniyalar"})
