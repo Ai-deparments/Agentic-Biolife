@@ -1,23 +1,22 @@
 """
-BIOLIFE → BioLife24 paneli: AI operator qabul qilgan buyurtma panelda «Yangi zakaz» bo'lib ochiladi (egasi, 2026-12-08:
-«ai operatorimiz shu joyga yozishi kerak», https://biolife24.biolife-logistika.uz/#orders).
+BIOLIFE → BioLife24 paneli: AI operator qabul qilgan buyurtma panelning O'ZIGA yoziladi, Linko'ga EMAS (egasi,
+2026-12-08: «ai operatorimiz shu joyga yozishi kerak»; 2026-12-12: «linkoga emas — shu joyga, polniy zakazni»).
 
-BioLife24 kodiga TEGILMAYDI: bot panelning o'z API'si orqali, alohida operator logini bilan (B24_LOGIN / B24_PAROL)
-xuddi operatorlar «Yangi zakaz» oynasida urgandek yozadi. Panel zakazni Linko'da ochadi (haqiqiy zakaz, kuryerga
-ketadi) va ro'yxatga tushiradi; panelning o'z tekshiruvlari (mahsulot, blok qadami, kun, ikki marta ochilmaslik
-kaliti) ishlaydi.
+Bot panel API'si `POST /api/orders/ai` (BioLife24 core/ai_zakaz.py) bilan, alohida operator logini (B24_LOGIN /
+B24_PAROL) orqali yozadi: zakaz panelda «AI-<n>» raqami bilan «Yangi» bo'lib turadi; kuryer, holat, kassa, hisobot
+panelda ishlaydi; operator xohlasa «Linko'ga yuborish» tugmasi bilan Linko'da ochadi. Mahsulot, narx, blok qadami va
+kun — panelning «Yangi zakaz» qoidalari bilan tekshiriladi; bir xil kalit bilan qayta kelsa panel o'sha zakazni qaytaradi.
 
 Qachon yuboriladi: `buyurtmalar` jadvalidagi yozuv mijoz tasdig'idan keyingina paydo bo'ladi; qo'ng'iroq davomida
 o'zgarishi mumkin, shuning uchun oxirgi o'zgarishdan B24_KUTISH soniya o'tgach yuboriladi. Faqat B24_DAN dan keyin
 yaratilgan, bekor qilinmagan buyurtmalar.
 
-Mijoz: telefon (9 raqam) panel qidiruvida → shu mijozning Linko kartochkasiga yoziladi. Panelda yo'q, Linko'da bor
-kartochka → «Linko'dan ochish» bilan panelga qo'shiladi. Umuman yangi mijoz → Linko nuqtasiz kartochka ochmaydi:
-manzil panelning Yandex geokoderida qidiriladi, faqat uy yoki ko'cha aniqligida topilsa yangi mijoz ochiladi;
-topilmasa zakaz OCHILMAYDI — holat «qo'lda», ogohlantirish ketadi, operator panelda o'zi uradi.
+Mijoz: telefon (9 raqam) panel qidiruvida → o'sha mijoz. Panelda yo'q, Linko'da bor kartochka → «Linko'dan ochish»
+bilan panelga qo'shiladi (Linko'dan faqat o'qiladi). Umuman yangi mijoz → panelda yangi mijoz; manzil Yandex
+geokoderida uy/ko'cha aniqligida topilsa xaritadagi nuqtasi ham yoziladi (keyin «Linko'ga yuborish» uchun kerak).
 
-Holat `b24_yuborish` jadvalida (buyurtma bilan bir bazada): kutmoqda → yuborildi (panel raqami) | qolda (sababi) |
-nomalum (javob kelmadi — qayta yuborilmaydi, panelda tekshirish kerak).
+Holat `b24_yuborish` jadvalida (buyurtma bilan bir bazada): kutmoqda → yuborildi (panel raqami AI-<n>) | qolda
+(sababi, ogohlantirish). Javob kelmasa — o'sha kalit bilan qayta yuboriladi (panel takrorni qaytaradi).
 
   python -m sunop.b24            — doimiy sikl (biolife-zakaz.service)
   python -m sunop.b24 --bir      — bir marta o'tib chiqish
@@ -226,14 +225,15 @@ def yangi_mijoz(panel: Panel, b: dict, tel: str) -> dict:
         raise Qolda("yangi mijoz, manzil yo'q")
     try:
         d = panel.get("/api/geo/search?" + urllib.parse.urlencode({"q": f"Toshkent, {manzil}"[:200]}))
-    except Vaqtincha as e:
-        raise Qolda(f"yangi mijoz, manzil xaritada qidirilmadi ({e})") from None
+    except (Vaqtincha, Qolda):
+        d = {}                                           # geokoder ishlamasa ham zakaz yoziladi (nuqtasiz)
     joy = next((r for r in d.get("rows") or [] if r.get("kind") in GEO_TUR), None)
-    if joy is None:
-        raise Qolda("yangi mijoz, manzil xaritada aniq topilmadi — joyini operator belgilasin")
     eshik = "; ".join(x for x in (_toza(b.get("moljal")), f"qavat {_toza(b['qavat'])}" if _toza(b.get("qavat")) else "") if x)
-    return {"name": _toza(b.get("ism")) or "Mijoz (AI operator)", "phone": tel, "address": manzil[:250],
-            "door": eshik[:250], "lat": joy["lat"], "lng": joy["lng"]}
+    out = {"name": _toza(b.get("ism")) or "Mijoz (AI operator)", "phone": tel, "address": manzil[:250],
+           "door": eshik[:250]}
+    if joy is not None:
+        out.update(lat=joy["lat"], lng=joy["lng"])
+    return out
 
 
 # --- baza ---------------------------------------------------------------------------------------------------
@@ -288,37 +288,36 @@ def yubor(b: dict, panel: Panel, path: str | None = None) -> dict:
             tel = tel9(b.get("telefon")) or tel9(b.get("phone"))
             if not tel:
                 raise Qolda("telefon raqami yo'q")
-            opt = panel.get("/api/orders/new")
-            if not opt.get("enabled"):
-                raise Vaqtincha("panelda zakaz urish o'chiq")
+            opt = panel.get("/api/orders/ai")               # mahsulotlar (Linko narxlar ro'yxati), bugun
             items = mahsulotlar(b.get("mahsulotlar") or [], opt.get("products") or [])
+            try:                                         # bot hisoblagan sovg'a (Zam-zam) — panelda 0 so'mlik qator
+                gifts = mahsulotlar(b.get("bonus") or [], opt.get("products") or [])
+            except Qolda:
+                gifts = []
             cid, mijoz = mijoz_top(panel, tel)
             day = kun(b.get("vaqt") or "", opt.get("today") or date.today().isoformat())
             if date.fromisoformat(day).weekday() == 6 and not opt.get("sunday_ok"):
                 day = (date.fromisoformat(day) + timedelta(days=1)).isoformat()   # panel yakshanbani qabul qilmaydi
-            forma = {"key": kalit, "items": items, "day": day,
-                     "pay": PANEL_TOLOV.get(b.get("tolov") or "", "naqd"), "courier_id": "", "comment": izoh(b),
-                     "no_bonus": False}
+            forma = {"key": kalit, "items": items, "gifts": gifts, "day": day,
+                     "pay": PANEL_TOLOV.get(b.get("tolov") or "", "naqd"), "comment": izoh(b)}
             if cid:
                 forma["customer_id"] = cid
             else:
                 forma["new"] = yangi_mijoz(panel, b, tel)
-                mijoz = "yangi mijoz (Yandex nuqtasi)"
+                mijoz = "yangi mijoz" + (" (xaritada nuqtasi bilan)" if "lat" in forma["new"] else " (nuqtasiz)")
             try:
-                kod, res = panel.post("/api/orders/new", forma)
-            except OSError as e:                     # so'rov ketgan bo'lishi mumkin
-                raise Nomalum(str(e)) from None
+                kod, res = panel.post("/api/orders/ai", forma)
+            except OSError as e:                     # javob kelmadi — o'sha kalit bilan qayta (panel takrorni qaytaradi)
+                raise Vaqtincha(f"panel javob bermadi: {e}") from None
             if kod == 200 and res.get("id"):
                 raqam = str(res.get("number") or res["id"])
                 _yoz(con, bid, holat="yuborildi", raqam=raqam, linko_id=str(res["id"]), mijoz=mijoz, xato=None,
                      yuborilgan_versiya=b.get("updated_at"))
-                print(f"  📦 [B24] #{bid} → panel zakaz №{raqam} ({mijoz})", flush=True)
+                print(f"  📦 [B24] #{bid} → panel zakaz {raqam} ({mijoz})", flush=True)
                 if res.get("warning"):
                     _ogoh(f"b24-ogoh-{bid}", f"BioLife24 zakaz №{raqam} (AI #{bid}): {res['warning']}", "warn")
                 return {"holat": "yuborildi", "raqam": raqam}
             xato = str(res.get("error") or f"HTTP {kod}")
-            if "bo'lishi mumkin" in xato or "javob kelmagan" in xato:      # panel: Linko'ga ketgan, javob yo'q
-                raise Nomalum(xato)
             if kod >= 500 or kod == 401 or "qayta urinib ko'ring" in xato:   # hech narsa yuborilmagan
                 if kod == 401:
                     panel.kirgan = False
@@ -330,7 +329,7 @@ def yubor(b: dict, panel: Panel, path: str | None = None) -> dict:
             print(f"  ⏳ [B24] #{bid}: {e} (urinish {urinish})", flush=True)
             if holat == "qolda":
                 _ogoh(f"b24-{bid}", f"AI buyurtma #{bid} BioLife24 ga {MAX_URINISH} urinishda yozilmadi: {e}. "
-                                         "Panelda qo'lda uring.", "warn")
+                                         "Panelda tekshiring, yo'q bo'lsa qo'lda uring.", "warn")
             return {"holat": holat, "xato": str(e)}
         except Nomalum as e:
             _yoz(con, bid, holat="nomalum", xato=str(e)[:300])

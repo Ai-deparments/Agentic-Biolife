@@ -49,14 +49,15 @@ class SoxtaPanel:
             return _J(b'{"ok": true}')
         if not self.kirgan:
             return self._xato(401, "Tizimga qayta kiring")
-        if yol == "/api/orders/new":
+        if yol == "/api/orders/ai":
             if req.get_method() == "GET":
-                return _J(json.dumps({"enabled": True, "key": "x", "today": "2026-12-08", "sunday_ok": True,
-                                      "products": KATALOG}).encode())
+                return _J(json.dumps({"today": "2026-12-08", "sunday_ok": True, "products": KATALOG}).encode())
             self.zakazlar.append(body)
+            if self.zakaz_kod == "uzilish":
+                raise OSError("timed out")
             if self.zakaz_kod != 200:
                 return self._xato(self.zakaz_kod, self.zakaz_javob or "xato")
-            return _J(json.dumps({"id": "1160001", "number": "1160001", "total": 1}).encode())
+            return _J(json.dumps({"id": "ai-1", "number": "AI-1", "total": 1}).encode())
         if yol.startswith("/api/orders/new/customers"):
             q = yol.split("q=")[1]
             rows = [{"id": cid, "phone_view": f"+998 {t[:2]} {t[2:5]} {t[5:7]} {t[7:]}"}
@@ -93,6 +94,7 @@ def _buyurtma(path, **kw):
             "qavat": "3", "tolov": "payme",
             "mahsulotlar": [{"kod": "s189", "nom": "Biolife 18,9 l", "soni": 5, "narx": 22000, "summa": 110000},
                             {"kod": "zamzam", "nom": "Zam-zam 0,33 l (blok)", "soni": 2, "narx": 25000, "summa": 50000}],
+            "bonus": [{"kod": "zamzam", "nom": "Zam-zam 0,33 l (blok)", "soni": 1, "birlik": "blok"}],
             "jami": 160000}
     data.update(kw)
     bid = buyurtma.saqla(data, call_id="c1", phone="901234567", path=path)
@@ -111,15 +113,16 @@ def test_mavjud_mijozga_zakaz():
     bid = _buyurtma(path)
     s = SoxtaPanel(mijozlar={"901234567": 42})
     natija = b24.bir_marta(_panel(s), path)
-    assert natija == [{"id": bid, "holat": "yuborildi", "raqam": "1160001"}]
+    assert natija == [{"id": bid, "holat": "yuborildi", "raqam": "AI-1"}]
     z = s.zakazlar[0]
     assert z["customer_id"] == 42 and "new" not in z
     assert z["items"] == [{"id": 96, "qty": 5}, {"id": 98, "qty": 24}]       # zamzam 2 blok = 24 dona
+    assert z["gifts"] == [{"id": 98, "qty": 12}]                                # bonus 1 blok Zam-zam
     assert z["pay"] == "naqd" and z["day"] == "2026-12-09"                    # payme → naqd, kun aytilmagan → ertaga
     assert "AI operator" in z["comment"] and "To'lov: Payme" in z["comment"] and "Maktab yonida" in z["comment"]
     assert len(z["key"]) == 32 and not ogoh
     assert b24.bir_marta(_panel(s), path) == []                              # ikkinchi marta yuborilmaydi
-    assert b24.holat([bid], path)[bid]["raqam"] == "1160001"
+    assert b24.holat([bid], path)[bid]["raqam"] == "AI-1"
 
 
 def test_kutish_va_bekor():
@@ -157,13 +160,13 @@ def test_yangi_mijoz_xaritada_topilsa():
     assert "Maktab yonida" in n["door"] and "qavat 3" in n["door"]
 
 
-def test_yangi_mijoz_xaritada_topilmasa_qolda():
+def test_yangi_mijoz_xaritada_topilmasa_nuqtasiz():
     path, ogoh = _muhit()
-    bid = _buyurtma(path)
+    _buyurtma(path)
     s = SoxtaPanel(geo=[{"kind": "district", "lat": 41.3, "lng": 69.2}])
-    assert b24.bir_marta(_panel(s), path)[0]["holat"] == "qolda"
-    assert not s.zakazlar and ogoh and f"#{bid}" in ogoh[0]
-    assert b24.bir_marta(_panel(s), path) == []                              # qayta urinilmaydi
+    assert b24.bir_marta(_panel(s), path)[0]["holat"] == "yuborildi"
+    n = s.zakazlar[0]["new"]
+    assert "lat" not in n and n["address"].startswith("Chilonzor") and not ogoh
 
 
 def test_panel_rad_etsa_va_javobsiz():
@@ -173,10 +176,11 @@ def test_panel_rad_etsa_va_javobsiz():
     assert b24.bir_marta(_panel(s), path)[0]["holat"] == "qolda"
     path2, _ = _muhit()
     _buyurtma(path2)
-    s2 = SoxtaPanel(mijozlar={"901234567": 42}, zakaz_kod=502,
-                    zakaz_javob="timeout. Zakaz ochilgan bo'lishi mumkin — «Linko'dan yangilash» ni bosib tekshiring")
-    assert b24.bir_marta(_panel(s2), path2)[0]["holat"] == "nomalum"
-    assert b24.bir_marta(_panel(s2), path2) == [] and len(s2.zakazlar) == 1   # javobsiz — qayta yuborilmaydi
+    s2 = SoxtaPanel(mijozlar={"901234567": 42}, zakaz_kod="uzilish")
+    assert b24.bir_marta(_panel(s2), path2)[0]["holat"] == "kutmoqda"        # javob kelmadi — shu kalit bilan qayta
+    s2.zakaz_kod = 200
+    assert b24.bir_marta(_panel(s2), path2)[0]["holat"] == "yuborildi"
+    assert s2.zakazlar[0]["key"] == s2.zakazlar[1]["key"]
 
 
 def test_vaqtincha_xato_qayta_urinadi_shu_kalit_bilan():
@@ -212,4 +216,4 @@ def test_dashboard_holatni_koradi():
     assert Buyurtmalar(path).ol(bid)["b24"] is None
     b24.bir_marta(_panel(SoxtaPanel(mijozlar={"901234567": 42})), path)
     y = Buyurtmalar(path).ol(bid)["b24"]
-    assert y["holat"] == "yuborildi" and y["raqam"] == "1160001"
+    assert y["holat"] == "yuborildi" and y["raqam"] == "AI-1"
